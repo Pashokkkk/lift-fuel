@@ -314,6 +314,7 @@ class DemoDataGenerator(
             proteinG = round1(nutrition.proteinG),
             carbsG = round1(nutrition.carbsG),
             fatG = round1(nutrition.fatG),
+            fiberG = round1(nutrition.fiberG),
             source = source,
             loggedAt = loggedAt,
         )

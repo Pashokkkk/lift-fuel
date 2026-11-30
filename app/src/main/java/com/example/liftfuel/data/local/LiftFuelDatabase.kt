@@ -51,7 +51,8 @@ import com.example.liftfuel.data.local.entity.WorkoutTemplate
         Recommendation::class,
         Reminder::class,
     ],
-    version = 1,
+    // v2: meal_entries.fiberG. Pre-release, so the destructive fallback below re-seeds.
+    version = 2,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)

@@ -44,6 +44,8 @@ data class MealEntry(
     val proteinG: Double,
     val carbsG: Double,
     val fatG: Double,
+    /** Added in schema v2 (the Today screen shows a fibre bar). */
+    val fiberG: Double = 0.0,
     val source: EntrySource,
     /** Set when the entry came from a meal photo (source = PHOTO). */
     val photoAnalysisId: Long? = null,
@@ -54,4 +56,4 @@ data class MealEntry(
 )
 
 val MealEntry.nutrition: Nutrition
-    get() = Nutrition(kcal = kcal, proteinG = proteinG, carbsG = carbsG, fatG = fatG)
+    get() = Nutrition(kcal = kcal, proteinG = proteinG, carbsG = carbsG, fatG = fatG, fiberG = fiberG)

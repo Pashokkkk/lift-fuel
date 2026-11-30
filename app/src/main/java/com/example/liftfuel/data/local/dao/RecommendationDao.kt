@@ -22,6 +22,9 @@ interface RecommendationDao {
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllIfNew(recommendations: List<Recommendation>): List<Long>
 
+    @Query("SELECT * FROM recommendations WHERE id = :id")
+    suspend fun getById(id: Long): Recommendation?
+
     @Query("UPDATE recommendations SET status = :status, resolvedAt = :resolvedAt WHERE id = :id")
     suspend fun setStatus(id: Long, status: RecommendationStatus, resolvedAt: Instant)
 }

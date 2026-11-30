@@ -11,6 +11,7 @@ import com.example.liftfuel.data.local.entity.WorkoutSet
 import com.example.liftfuel.data.local.model.ExerciseProgressPoint
 import com.example.liftfuel.data.local.model.PersonalRecord
 import com.example.liftfuel.data.local.model.SessionWithSets
+import com.example.liftfuel.data.local.model.SetHistoryPoint
 import com.example.liftfuel.data.local.model.WorkoutSessionSummary
 import kotlinx.coroutines.flow.Flow
 import java.time.Instant
@@ -41,6 +42,25 @@ abstract class WorkoutDao {
     @Transaction
     @Query("SELECT * FROM workout_sessions WHERE id = :sessionId")
     abstract fun observeSessionWithSets(sessionId: Long): Flow<SessionWithSets?>
+
+    /** Workouts tab: every session of the visible week with its sets and exercises. */
+    @Transaction
+    @Query("SELECT * FROM workout_sessions WHERE date BETWEEN :from AND :to ORDER BY startedAt ASC")
+    abstract fun observeSessionsWithSetsBetween(from: LocalDate, to: LocalDate): Flow<List<SessionWithSets>>
+
+    @Query("DELETE FROM workout_sessions WHERE id = :sessionId")
+    abstract suspend fun deleteSessionById(sessionId: Long)
+
+    /** All working sets with their session start time; used to mark personal records. */
+    @Query(
+        """
+        SELECT ws.sessionId AS sessionId, ws.exerciseId AS exerciseId, ws.weightKg AS weightKg, s.startedAt AS startedAt
+        FROM workout_sets ws
+        INNER JOIN workout_sessions s ON s.id = ws.sessionId
+        WHERE ws.isWarmup = 0
+        """,
+    )
+    abstract fun observeWorkingSetHistory(): Flow<List<SetHistoryPoint>>
 
     @Query(
         """

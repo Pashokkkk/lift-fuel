@@ -51,5 +51,6 @@ fun Food.nutritionFor(grams: Double): Nutrition {
         proteinG = proteinPer100g * factor,
         carbsG = carbsPer100g * factor,
         fatG = fatPer100g * factor,
+        fiberG = (fiberPer100g ?: 0.0) * factor,
     )
 }

@@ -60,5 +60,8 @@ object NutritionCalculator {
         return Targets(calories = calories, proteinG = proteinG, carbsG = carbsG, fatG = fatG)
     }
 
+    /** Fibre target: 14 g per 1000 kcal (common dietary guideline). */
+    fun fiberTargetG(calories: Int): Int = (calories * 14 / 1000.0).roundToInt()
+
     private fun roundToNearest10(value: Double): Int = (value / 10).roundToInt() * 10
 }

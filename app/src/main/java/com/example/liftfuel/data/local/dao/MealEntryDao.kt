@@ -23,7 +23,8 @@ interface MealEntryDao {
         SELECT COALESCE(SUM(kcal), 0) AS kcal,
                COALESCE(SUM(proteinG), 0) AS proteinG,
                COALESCE(SUM(carbsG), 0) AS carbsG,
-               COALESCE(SUM(fatG), 0) AS fatG
+               COALESCE(SUM(fatG), 0) AS fatG,
+               COALESCE(SUM(fiberG), 0) AS fiberG
         FROM meal_entries
         WHERE date = :date
         """,
@@ -38,6 +39,7 @@ interface MealEntryDao {
                SUM(proteinG) AS proteinG,
                SUM(carbsG) AS carbsG,
                SUM(fatG) AS fatG,
+               SUM(fiberG) AS fiberG,
                COUNT(*) AS entryCount
         FROM meal_entries
         WHERE date BETWEEN :from AND :to
@@ -54,6 +56,7 @@ interface MealEntryDao {
                SUM(proteinG) AS proteinG,
                SUM(carbsG) AS carbsG,
                SUM(fatG) AS fatG,
+               SUM(fiberG) AS fiberG,
                COUNT(*) AS entryCount
         FROM meal_entries
         WHERE date BETWEEN :from AND :to
@@ -77,4 +80,7 @@ interface MealEntryDao {
 
     @Delete
     suspend fun delete(entry: MealEntry)
+
+    @Query("DELETE FROM meal_entries WHERE id = :id")
+    suspend fun deleteById(id: Long)
 }

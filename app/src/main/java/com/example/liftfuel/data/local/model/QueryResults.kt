@@ -2,6 +2,7 @@ package com.example.liftfuel.data.local.model
 
 import androidx.room.Embedded
 import com.example.liftfuel.data.local.entity.WorkoutSession
+import java.time.Instant
 import java.time.LocalDate
 
 // Read-only shapes returned by aggregate queries. Column aliases in the DAO queries
@@ -12,16 +13,18 @@ data class Nutrition(
     val proteinG: Double,
     val carbsG: Double,
     val fatG: Double,
+    val fiberG: Double,
 ) {
     operator fun plus(other: Nutrition) = Nutrition(
         kcal = kcal + other.kcal,
         proteinG = proteinG + other.proteinG,
         carbsG = carbsG + other.carbsG,
         fatG = fatG + other.fatG,
+        fiberG = fiberG + other.fiberG,
     )
 
     companion object {
-        val ZERO = Nutrition(0.0, 0.0, 0.0, 0.0)
+        val ZERO = Nutrition(0.0, 0.0, 0.0, 0.0, 0.0)
     }
 }
 
@@ -32,6 +35,7 @@ data class DailyNutrition(
     val proteinG: Double,
     val carbsG: Double,
     val fatG: Double,
+    val fiberG: Double,
     val entryCount: Int,
 )
 
@@ -61,7 +65,15 @@ data class PersonalRecord(
     val sessionCount: Int,
 )
 
-/** Row counts per table, used by the temporary database check screen. */
+/** One working set with its session start, used to find personal records. */
+data class SetHistoryPoint(
+    val sessionId: Long,
+    val exerciseId: Long,
+    val weightKg: Double,
+    val startedAt: Instant,
+)
+
+/** Row counts per table (shown in More → Data). */
 data class TableCounts(
     val foods: Int,
     val exercises: Int,
