@@ -19,6 +19,12 @@ import java.time.LocalDate
     tableName = "meal_entries",
     foreignKeys = [
         ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
             entity = Food::class,
             parentColumns = ["id"],
             childColumns = ["foodId"],
@@ -31,10 +37,11 @@ import java.time.LocalDate
             onDelete = ForeignKey.SET_NULL,
         ),
     ],
-    indices = [Index("date"), Index("foodId"), Index("photoAnalysisId")],
+    indices = [Index(value = ["userId", "date"]), Index("foodId"), Index("photoAnalysisId")],
 )
 data class MealEntry(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
     val date: LocalDate,
     val mealType: MealType,
     val foodId: Long?,

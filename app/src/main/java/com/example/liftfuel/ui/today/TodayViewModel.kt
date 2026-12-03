@@ -2,6 +2,7 @@ package com.example.liftfuel.ui.today
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.liftfuel.data.auth.SessionRepository
 import com.example.liftfuel.data.repository.DiaryRepository
 import com.example.liftfuel.data.repository.ProfileRepository
 import com.example.liftfuel.data.repository.RecommendationRepository
@@ -19,6 +20,7 @@ import java.time.LocalDate
 
 /** Today tab: calories and macros for the chosen day, its meals and the active tips. */
 class TodayViewModel(
+    private val session: SessionRepository,
     private val diary: DiaryRepository,
     profiles: ProfileRepository,
     private val recommendations: RecommendationRepository,
@@ -28,15 +30,17 @@ class TodayViewModel(
     private val selectedDate = MutableStateFlow(LocalDate.now(clock))
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val entries = selectedDate.flatMapLatest { diary.observeEntries(it) }
-
-    val uiState: StateFlow<TodayUiState> = combine(
-        selectedDate,
-        profiles.observeProfile(),
-        entries,
-        recommendations.observeActive(),
-    ) { date, profile, entries, tips ->
-        buildTodayUiState(date, LocalDate.now(clock), profile, entries, tips)
+    val uiState: StateFlow<TodayUiState> = session.forCurrentUser(
+        whenLoggedOut = TodayUiState(date = LocalDate.now(clock), isToday = true),
+    ) { userId ->
+        combine(
+            selectedDate,
+            profiles.observeProfile(userId),
+            selectedDate.flatMapLatest { diary.observeEntries(userId, it) },
+            recommendations.observeActive(userId),
+        ) { date, profile, entries, tips ->
+            buildTodayUiState(date, LocalDate.now(clock), profile, entries, tips)
+        }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -53,14 +57,17 @@ class TodayViewModel(
     }
 
     fun deleteEntry(id: Long) {
-        viewModelScope.launch { diary.deleteEntry(id) }
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch { diary.deleteEntry(userId, id) }
     }
 
     fun applyTip(id: Long) {
-        viewModelScope.launch { recommendations.apply(id) }
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch { recommendations.apply(userId, id) }
     }
 
     fun dismissTip(id: Long) {
-        viewModelScope.launch { recommendations.dismiss(id) }
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch { recommendations.dismiss(userId, id) }
     }
 }

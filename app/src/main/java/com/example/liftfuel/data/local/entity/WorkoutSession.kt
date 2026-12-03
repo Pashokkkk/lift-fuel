@@ -12,16 +12,23 @@ import java.time.LocalDate
     tableName = "workout_sessions",
     foreignKeys = [
         ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
             entity = WorkoutTemplate::class,
             parentColumns = ["id"],
             childColumns = ["templateId"],
             onDelete = ForeignKey.SET_NULL,
         ),
     ],
-    indices = [Index("templateId"), Index("date")],
+    indices = [Index("templateId"), Index(value = ["userId", "date"])],
 )
 data class WorkoutSession(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
     val templateId: Long?,
     /** Copied from the template so history keeps its name if the template is renamed. */
     val name: String,

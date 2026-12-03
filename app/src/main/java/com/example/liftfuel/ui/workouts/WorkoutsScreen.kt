@@ -1,5 +1,11 @@
 package com.example.liftfuel.ui.workouts
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -29,12 +35,14 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -49,8 +57,9 @@ import com.example.liftfuel.ui.components.InfoChip
 import com.example.liftfuel.ui.components.LfCard
 import com.example.liftfuel.ui.components.ScreenTitle
 import com.example.liftfuel.ui.components.SquareIconButton
+import com.example.liftfuel.ui.components.exerciseLabel
+import com.example.liftfuel.ui.components.setLabel
 import com.example.liftfuel.ui.components.formatInt
-import com.example.liftfuel.ui.components.formatKg
 import com.example.liftfuel.ui.components.quantityString
 import com.example.liftfuel.ui.components.weekRange
 import com.example.liftfuel.ui.components.weekdayDayMonth
@@ -67,15 +76,47 @@ import com.example.liftfuel.ui.theme.TextPrimary
 import com.example.liftfuel.ui.theme.TextSecondary
 import com.example.liftfuel.ui.theme.TextTertiary
 import java.time.LocalDate
+import java.util.Locale
+
+/** A set of a saved workout opened for editing. */
+private data class EditedSet(val set: SetUi, val exerciseName: String)
 
 @Composable
 fun WorkoutsRoute(
     showMessage: (String) -> Unit,
     viewModel: WorkoutsViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    logViewModel: LogWorkoutViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val logState by logViewModel.uiState.collectAsStateWithLifecycle()
     var sessionToDelete by rememberSaveable { mutableStateOf<Long?>(null) }
-    val loggingSoon = stringResource(R.string.soon_workout_logging)
+    var logSheetOpen by rememberSaveable { mutableStateOf(false) }
+    var editedSet by remember { mutableStateOf<EditedSet?>(null) }
+
+    val resources = LocalContext.current.resources
+    val voiceUnavailable = stringResource(R.string.voice_unavailable)
+    val voicePrompt = stringResource(R.string.voice_prompt)
+    val logDate = state.selectedDate ?: state.today
+
+    // Speech recognition by the phone's voice input (Google); the text then goes through the same parser.
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode == Activity.RESULT_OK && !spoken.isNullOrBlank()) {
+            logViewModel.start(logDate, dictated = spoken)
+            logSheetOpen = true
+        }
+    }
+    val startVoice = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, voicePrompt)
+        try {
+            voiceLauncher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            showMessage(voiceUnavailable)
+        }
+    }
 
     WorkoutsScreen(
         state = state,
@@ -83,10 +124,59 @@ fun WorkoutsRoute(
         onNextWeek = viewModel::nextWeek,
         onSelectDay = viewModel::selectDay,
         onCloseDay = viewModel::clearSelection,
-        onLogWorkout = { showMessage(loggingSoon) },
-        onEditSession = { showMessage(loggingSoon) },
+        onLogByVoice = startVoice,
+        onLogByText = {
+            logViewModel.start(logDate)
+            logSheetOpen = true
+        },
+        onAddToSession = { sessionId ->
+            logViewModel.start(logDate, targetSessionId = sessionId)
+            logSheetOpen = true
+        },
+        onEditSet = { set, exerciseName -> editedSet = EditedSet(set, exerciseName) },
         onDeleteSession = { sessionToDelete = it },
     )
+
+    if (logSheetOpen) {
+        LogWorkoutSheet(
+            state = logState,
+            onTextChange = logViewModel::onTextChange,
+            onAddLine = logViewModel::addLine,
+            onRecognise = logViewModel::recognise,
+            onBackToText = logViewModel::backToText,
+            onChooseExercise = logViewModel::chooseExercise,
+            onRemoveEntry = logViewModel::removeEntry,
+            onAddSet = logViewModel::addSet,
+            onUpdateSet = logViewModel::updateSet,
+            onRemoveSet = logViewModel::removeSet,
+            onSave = { newName ->
+                val savedDate = logState.date
+                logViewModel.save(newName) { _, sets ->
+                    logSheetOpen = false
+                    viewModel.showDay(savedDate)
+                    showMessage(resources.getQuantityString(R.plurals.log_saved, sets, sets))
+                }
+            },
+            onDismiss = { logSheetOpen = false },
+        )
+    }
+
+    editedSet?.let { edited ->
+        SetEditDialog(
+            title = edited.exerciseName,
+            initialWeightKg = edited.set.weightKg,
+            initialReps = edited.set.reps,
+            onDismiss = { editedSet = null },
+            onSave = { weight, reps ->
+                viewModel.updateSet(edited.set.id, weight, reps)
+                editedSet = null
+            },
+            onDelete = {
+                viewModel.deleteSet(edited.set.id)
+                editedSet = null
+            },
+        )
+    }
 
     sessionToDelete?.let { id ->
         AlertDialog(
@@ -114,8 +204,10 @@ fun WorkoutsScreen(
     onNextWeek: () -> Unit,
     onSelectDay: (LocalDate) -> Unit,
     onCloseDay: () -> Unit,
-    onLogWorkout: () -> Unit,
-    onEditSession: (Long) -> Unit,
+    onLogByVoice: () -> Unit,
+    onLogByText: () -> Unit,
+    onAddToSession: (Long) -> Unit,
+    onEditSet: (SetUi, exerciseName: String) -> Unit,
     onDeleteSession: (Long) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -156,14 +248,14 @@ fun WorkoutsScreen(
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 AmberButton(
                     text = stringResource(R.string.workouts_log_voice),
-                    onClick = onLogWorkout,
+                    onClick = onLogByVoice,
                     icon = R.drawable.ic_mic,
                     badge = "AI",
                     modifier = Modifier.weight(1.6f),
                 )
                 GhostButton(
                     text = stringResource(R.string.workouts_log_text),
-                    onClick = onLogWorkout,
+                    onClick = onLogByText,
                     icon = R.drawable.ic_keyboard,
                     modifier = Modifier.weight(1f),
                 )
@@ -194,7 +286,12 @@ fun WorkoutsScreen(
                 }
             }
             items(state.selectedSessions, key = { it.id }) { session ->
-                SessionCard(session, onEdit = { onEditSession(session.id) }, onDelete = { onDeleteSession(session.id) })
+                SessionCard(
+                    session = session,
+                    onAdd = { onAddToSession(session.id) },
+                    onEditSet = onEditSet,
+                    onDelete = { onDeleteSession(session.id) },
+                )
             }
         }
     }
@@ -240,7 +337,12 @@ private fun DayChip(day: WeekDayUi, selected: Boolean, onClick: () -> Unit, modi
 }
 
 @Composable
-private fun SessionCard(session: SessionUi, onEdit: () -> Unit, onDelete: () -> Unit) {
+private fun SessionCard(
+    session: SessionUi,
+    onAdd: () -> Unit,
+    onEditSet: (SetUi, exerciseName: String) -> Unit,
+    onDelete: () -> Unit,
+) {
     LfCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(session.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary, modifier = Modifier.weight(1f))
@@ -250,7 +352,10 @@ private fun SessionCard(session: SessionUi, onEdit: () -> Unit, onDelete: () -> 
         }
         Spacer(Modifier.height(12.dp))
         Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            session.exercises.forEach { ExerciseBlock(it) }
+            session.exercises.forEach { block ->
+                val name = exerciseLabel(block.name)
+                ExerciseBlock(block, name, onSetClick = { onEditSet(it, name) })
+            }
         }
         Spacer(Modifier.height(16.dp))
         Text(
@@ -259,9 +364,15 @@ private fun SessionCard(session: SessionUi, onEdit: () -> Unit, onDelete: () -> 
             color = TextSecondary,
             modifier = Modifier.align(Alignment.CenterHorizontally),
         )
+        Text(
+            stringResource(R.string.workouts_tap_set),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextTertiary,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
         Spacer(Modifier.height(16.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-            GhostButton(stringResource(R.string.action_edit), onClick = onEdit, icon = R.drawable.ic_dumbbell, modifier = Modifier.weight(1f))
+            GhostButton(stringResource(R.string.workouts_add_exercises), onClick = onAdd, icon = R.drawable.ic_add, modifier = Modifier.weight(1f))
             SquareIconButton(
                 icon = R.drawable.ic_delete,
                 contentDescription = stringResource(R.string.action_delete),
@@ -275,7 +386,7 @@ private fun SessionCard(session: SessionUi, onEdit: () -> Unit, onDelete: () -> 
 }
 
 @Composable
-private fun ExerciseBlock(block: ExerciseBlockUi) {
+private fun ExerciseBlock(block: ExerciseBlockUi, name: String, onSetClick: (SetUi) -> Unit) {
     Column(
         Modifier
             .fillMaxWidth()
@@ -283,11 +394,14 @@ private fun ExerciseBlock(block: ExerciseBlockUi) {
             .border(1.dp, Outline, RoundedCornerShape(20.dp))
             .padding(16.dp),
     ) {
-        Text(block.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        Text(name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = Outline)
         block.sets.forEach { set ->
-            Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                Modifier.fillMaxWidth().clickable { onSetClick(set) }.padding(vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 Box(
                     Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(SurfaceHigh),
                     contentAlignment = Alignment.Center,
@@ -296,7 +410,8 @@ private fun ExerciseBlock(block: ExerciseBlockUi) {
                 }
                 Spacer(Modifier.width(14.dp))
                 Text(
-                    stringResource(R.string.workouts_set, formatKg(set.weightKg), set.reps),
+                    // Only bodyweight exercises are saved at 0 kg.
+                    setLabel(set.weightKg, set.reps, bodyweight = true),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (set.isWarmup) TextSecondary else TextPrimary,
                     modifier = Modifier.weight(1f),

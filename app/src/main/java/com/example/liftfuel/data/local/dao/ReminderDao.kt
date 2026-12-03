@@ -10,9 +10,10 @@ import kotlinx.coroutines.flow.Flow
 @Dao
 interface ReminderDao {
 
-    @Query("SELECT * FROM reminders ORDER BY type ASC, timeOfDay ASC")
-    fun observeAll(): Flow<List<Reminder>>
+    @Query("SELECT * FROM reminders WHERE userId = :userId ORDER BY type ASC, timeOfDay ASC")
+    fun observeAll(userId: Long): Flow<List<Reminder>>
 
+    /** Every enabled reminder on this phone (the notification scheduler serves all users). */
     @Query("SELECT * FROM reminders WHERE enabled = 1")
     suspend fun getEnabled(): List<Reminder>
 
@@ -22,9 +23,9 @@ interface ReminderDao {
     @Update
     suspend fun update(reminder: Reminder)
 
-    @Query("UPDATE reminders SET enabled = :enabled WHERE id = :id")
-    suspend fun setEnabled(id: Long, enabled: Boolean)
+    @Query("UPDATE reminders SET enabled = :enabled WHERE id = :id AND userId = :userId")
+    suspend fun setEnabled(userId: Long, id: Long, enabled: Boolean)
 
-    @Query("UPDATE reminders SET enabled = :enabled")
-    suspend fun setAllEnabled(enabled: Boolean)
+    @Query("UPDATE reminders SET enabled = :enabled WHERE userId = :userId")
+    suspend fun setAllEnabled(userId: Long, enabled: Boolean)
 }

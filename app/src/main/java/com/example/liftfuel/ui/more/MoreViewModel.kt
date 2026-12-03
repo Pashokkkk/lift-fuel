@@ -2,6 +2,7 @@ package com.example.liftfuel.ui.more
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.liftfuel.data.auth.SessionRepository
 import com.example.liftfuel.data.local.entity.Reminder
 import com.example.liftfuel.data.local.model.TableCounts
 import com.example.liftfuel.data.repository.AppDataRepository
@@ -15,36 +16,41 @@ import kotlinx.coroutines.launch
 data class MoreUiState(
     val reminders: List<Reminder> = emptyList(),
     val counts: TableCounts? = null,
-    val isResetting: Boolean = false,
+    val isDeleting: Boolean = false,
 )
 
-/** "More" tab: reminders, what's stored on the phone, and resetting the data. */
+/** "More" tab: reminders, what this user has stored, and deleting the account. */
 class MoreViewModel(
+    private val session: SessionRepository,
     private val appData: AppDataRepository,
 ) : ViewModel() {
 
-    private val isResetting = MutableStateFlow(false)
+    private val isDeleting = MutableStateFlow(false)
 
-    val uiState: StateFlow<MoreUiState> = combine(
-        appData.observeReminders(),
-        appData.observeCounts(),
-        isResetting,
-    ) { reminders, counts, resetting ->
-        MoreUiState(reminders, counts, resetting)
+    val uiState: StateFlow<MoreUiState> = session.forCurrentUser(whenLoggedOut = MoreUiState()) { userId ->
+        combine(
+            appData.observeReminders(userId),
+            appData.observeCounts(userId),
+            isDeleting,
+        ) { reminders, counts, deleting ->
+            MoreUiState(reminders, counts, deleting)
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), MoreUiState())
 
     fun setReminderEnabled(id: Long, enabled: Boolean) {
-        viewModelScope.launch { appData.setReminderEnabled(id, enabled) }
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch { appData.setReminderEnabled(userId, id, enabled) }
     }
 
-    fun resetAllData() {
-        if (isResetting.value) return
+    /** Deletes the account and all of its data; the app then shows the login screen. */
+    fun deleteAccount() {
+        if (isDeleting.value) return
         viewModelScope.launch {
-            isResetting.value = true
+            isDeleting.value = true
             try {
-                appData.resetAllData()
+                session.deleteCurrentAccount()
             } finally {
-                isResetting.value = false
+                isDeleting.value = false
             }
         }
     }

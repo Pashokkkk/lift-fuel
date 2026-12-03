@@ -10,16 +10,16 @@ import java.time.Instant
 @Dao
 interface UserProfileDao {
 
-    /** Emits null until onboarding has created the profile. */
-    @Query("SELECT * FROM user_profile WHERE id = 1")
-    fun observe(): Flow<UserProfile?>
+    /** Emits null until the user has finished onboarding. */
+    @Query("SELECT * FROM user_profile WHERE userId = :userId")
+    fun observe(userId: Long): Flow<UserProfile?>
 
-    @Query("SELECT * FROM user_profile WHERE id = 1")
-    suspend fun get(): UserProfile?
+    @Query("SELECT * FROM user_profile WHERE userId = :userId")
+    suspend fun get(userId: Long): UserProfile?
 
     @Upsert
     suspend fun upsert(profile: UserProfile)
 
-    @Query("UPDATE user_profile SET calorieAdjustment = :adjustment, updatedAt = :updatedAt WHERE id = 1")
-    suspend fun setCalorieAdjustment(adjustment: Int, updatedAt: Instant)
+    @Query("UPDATE user_profile SET calorieAdjustment = :adjustment, updatedAt = :updatedAt WHERE userId = :userId")
+    suspend fun setCalorieAdjustment(userId: Long, adjustment: Int, updatedAt: Instant)
 }

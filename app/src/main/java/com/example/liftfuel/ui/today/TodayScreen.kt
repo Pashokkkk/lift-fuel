@@ -1,5 +1,12 @@
 package com.example.liftfuel.ui.today
 
+import android.content.ActivityNotFoundException
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import com.google.mlkit.vision.barcode.common.Barcode
+import com.google.mlkit.vision.codescanner.GmsBarcodeScannerOptions
+import com.google.mlkit.vision.codescanner.GmsBarcodeScanning
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -32,6 +39,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -41,6 +49,11 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.liftfuel.R
+import com.example.liftfuel.data.local.entity.PhotoStatus
+import com.example.liftfuel.ui.photo.PhotoMealSheet
+import com.example.liftfuel.ui.photo.PhotoMealViewModel
+import com.example.liftfuel.ui.photo.WaitingPhotoUi
+import com.example.liftfuel.ui.photo.cameraOutputUri
 import com.example.liftfuel.data.local.entity.MealEntry
 import com.example.liftfuel.ui.AppViewModelProvider
 import com.example.liftfuel.ui.components.AmberButton
@@ -76,9 +89,13 @@ fun TodayRoute(
     showMessage: (String) -> Unit,
     viewModel: TodayViewModel = viewModel(factory = AppViewModelProvider.Factory),
     addFoodViewModel: AddFoodViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    photoViewModel: PhotoMealViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val addFoodState by addFoodViewModel.uiState.collectAsStateWithLifecycle()
+    val photoState by photoViewModel.uiState.collectAsStateWithLifecycle()
+    val waitingPhotos by photoViewModel.waiting.collectAsStateWithLifecycle()
+    var showPhoto by rememberSaveable { mutableStateOf(false) }
     var showAddFood by rememberSaveable { mutableStateOf(false) }
     var showTips by rememberSaveable { mutableStateOf(false) }
 
@@ -86,9 +103,40 @@ fun TodayRoute(
         addFoodViewModel.reset()
         showAddFood = true
     }
-    val photoSoon = stringResource(R.string.soon_photo)
     val voiceSoon = stringResource(R.string.soon_voice)
-    val barcodeSoon = stringResource(R.string.soon_barcode)
+
+    // Google code scanner: Play services shows the camera screen, the app only gets the number.
+    val context = LocalContext.current
+
+    // Meal photo: the camera app writes into our FileProvider file; the photo picker needs no permission.
+    var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
+    val takePicture = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { saved ->
+        val uri = cameraUri
+        if (saved && uri != null) photoViewModel.onPhotoPicked(uri)
+    }
+    val pickImage = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
+        if (uri != null) photoViewModel.onPhotoPicked(uri.toString())
+    }
+    val startCamera: () -> Unit = {
+        try {
+            val uri = cameraOutputUri(context)
+            cameraUri = uri.toString()
+            takePicture.launch(uri)
+        } catch (e: ActivityNotFoundException) {
+            photoViewModel.onPickFailed() // no camera app
+        } catch (e: SecurityException) {
+            photoViewModel.onPickFailed()
+        }
+    }
+    val startScan: () -> Unit = {
+        val options = GmsBarcodeScannerOptions.Builder()
+            .setBarcodeFormats(Barcode.FORMAT_EAN_13, Barcode.FORMAT_EAN_8, Barcode.FORMAT_UPC_A, Barcode.FORMAT_UPC_E)
+            .enableAutoZoom()
+            .build()
+        GmsBarcodeScanning.getClient(context, options).startScan()
+            .addOnSuccessListener { barcode -> barcode.rawValue?.let(addFoodViewModel::lookupBarcode) }
+            .addOnFailureListener { addFoodViewModel.onScannerFailed() }
+    }
 
     TodayScreen(
         state = state,
@@ -96,12 +144,50 @@ fun TodayRoute(
         onNextDay = viewModel::nextDay,
         onToday = viewModel::goToToday,
         onAddFood = openAddFood,
-        onPhoto = { showMessage(photoSoon) },
+        onPhoto = {
+            photoViewModel.startNew(state.date)
+            showPhoto = true
+        },
         onVoice = { showMessage(voiceSoon) },
-        onBarcode = { showMessage(barcodeSoon) },
+        onBarcode = {
+            openAddFood()
+            startScan()
+        },
         onDeleteEntry = viewModel::deleteEntry,
         onOpenTips = { showTips = true },
+        waitingPhotos = waitingPhotos,
+        onOpenPhoto = { waiting ->
+            photoViewModel.open(waiting)
+            showPhoto = true
+        },
     )
+
+    if (showPhoto) {
+        val savedMessage = stringResource(R.string.photo_saved)
+        PhotoMealSheet(
+            state = photoState,
+            onCamera = startCamera,
+            onGallery = {
+                pickImage.launch(
+                    PickVisualMediaRequest.Builder()
+                        .setMediaType(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                        .build(),
+                )
+            },
+            onRetry = photoViewModel::retry,
+            onMealTypeChange = photoViewModel::setMealType,
+            onUpdateItem = photoViewModel::updateItem,
+            onDeleteItem = photoViewModel::deleteItem,
+            onSave = {
+                photoViewModel.save {
+                    showPhoto = false
+                    showMessage(savedMessage)
+                }
+            },
+            onDiscard = { photoViewModel.discard { showPhoto = false } },
+            onDismiss = { showPhoto = false },
+        )
+    }
 
     if (showAddFood) {
         AddFoodSheet(
@@ -109,6 +195,8 @@ fun TodayRoute(
             date = state.date,
             onQueryChange = addFoodViewModel::onQueryChange,
             onSelect = addFoodViewModel::onSelect,
+            onScan = startScan,
+            onLookupBarcode = addFoodViewModel::lookupBarcode,
             onBack = addFoodViewModel::onBackToSearch,
             onGramsChange = addFoodViewModel::onGramsChange,
             onMealTypeChange = addFoodViewModel::onMealTypeChange,
@@ -139,6 +227,8 @@ fun TodayScreen(
     onDeleteEntry: (Long) -> Unit,
     onOpenTips: () -> Unit,
     modifier: Modifier = Modifier,
+    waitingPhotos: List<WaitingPhotoUi> = emptyList(),
+    onOpenPhoto: (WaitingPhotoUi) -> Unit = {},
 ) {
     LazyColumn(
         modifier = modifier.fillMaxSize(),
@@ -165,6 +255,9 @@ fun TodayScreen(
                 QuickAddTile(R.drawable.ic_keyboard, stringResource(R.string.quick_manual), onAddFood, Modifier.weight(1f))
                 QuickAddTile(R.drawable.ic_history, stringResource(R.string.quick_recent), onAddFood, Modifier.weight(1f))
             }
+        }
+        if (waitingPhotos.isNotEmpty()) {
+            item { WaitingPhotosCard(waitingPhotos, onOpenPhoto) }
         }
         item { SectionLabel(stringResource(R.string.today_meals_count, state.entryCount)) }
         if (state.meals.isEmpty()) {
@@ -241,6 +334,46 @@ private fun SummaryCard(state: TodayUiState) {
                 MacroBar(stringResource(R.string.macro_fat), state.eaten.fatG, targets?.fatG, FatColor, g)
                 MacroBar(stringResource(R.string.macro_carbs_short), state.eaten.carbsG, targets?.carbsG, CarbsColor, g)
                 MacroBar(stringResource(R.string.macro_fiber_short), state.eaten.fiberG, targets?.fiberG, FiberColor, g)
+            }
+        }
+    }
+}
+
+/** Meal photos that still need the user: analysing, waiting for the internet, failed or ready to check. */
+@Composable
+private fun WaitingPhotosCard(photos: List<WaitingPhotoUi>, onOpen: (WaitingPhotoUi) -> Unit) {
+    LfCard(contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp)) {
+        photos.forEachIndexed { index, photo ->
+            if (index > 0) HorizontalDivider(color = Outline)
+            Row(
+                Modifier
+                    .fillMaxWidth()
+                    .clickable { onOpen(photo) }
+                    .padding(vertical = 12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(painterResource(R.drawable.ic_camera), contentDescription = null, tint = Amber, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(12.dp))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.photo_waiting_title, mealTypeLabel(photo.mealType)),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = TextPrimary,
+                    )
+                    Text(
+                        stringResource(
+                            when (photo.status) {
+                                PhotoStatus.READY -> R.string.photo_status_ready
+                                PhotoStatus.PENDING -> R.string.photo_status_pending
+                                PhotoStatus.FAILED -> R.string.photo_status_failed
+                                else -> R.string.photo_status_analyzing
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (photo.status == PhotoStatus.READY) Amber else TextSecondary,
+                    )
+                }
+                Icon(painterResource(R.drawable.ic_chevron_right), contentDescription = null, tint = TextSecondary)
             }
         }
     }

@@ -52,30 +52,28 @@ import java.time.format.DateTimeFormatter
 @Composable
 fun MoreRoute(viewModel: MoreViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
-    var confirmReset by rememberSaveable { mutableStateOf(false) }
+    var confirmDelete by rememberSaveable { mutableStateOf(false) }
 
     MoreScreen(
         state = state,
         onToggleReminder = viewModel::setReminderEnabled,
-        onResetData = { confirmReset = true },
+        onDeleteAccount = { confirmDelete = true },
     )
 
-    if (confirmReset) {
+    if (confirmDelete) {
         AlertDialog(
-            onDismissRequest = { confirmReset = false },
+            onDismissRequest = { confirmDelete = false },
             containerColor = Surface,
-            title = { Text(stringResource(R.string.more_reset_title)) },
-            text = {
-                Text(stringResource(if (BuildConfig.SEED_DEMO_DATA) R.string.more_reset_body_demo else R.string.more_reset_body))
-            },
+            title = { Text(stringResource(R.string.more_delete_title), color = TextPrimary) },
+            text = { Text(stringResource(R.string.more_delete_body), color = TextSecondary) },
             confirmButton = {
                 TextButton(onClick = {
-                    viewModel.resetAllData()
-                    confirmReset = false
-                }) { Text(stringResource(R.string.more_reset_confirm), color = Danger) }
+                    viewModel.deleteAccount()
+                    confirmDelete = false
+                }) { Text(stringResource(R.string.more_delete_confirm), color = Danger) }
             },
             dismissButton = {
-                TextButton(onClick = { confirmReset = false }) { Text(stringResource(R.string.action_cancel), color = TextPrimary) }
+                TextButton(onClick = { confirmDelete = false }) { Text(stringResource(R.string.action_cancel), color = TextPrimary) }
             },
         )
     }
@@ -85,7 +83,7 @@ fun MoreRoute(viewModel: MoreViewModel = viewModel(factory = AppViewModelProvide
 fun MoreScreen(
     state: MoreUiState,
     onToggleReminder: (Long, Boolean) -> Unit,
-    onResetData: () -> Unit,
+    onDeleteAccount: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     LazyColumn(
@@ -141,11 +139,11 @@ fun MoreScreen(
             LfCard(containerColor = DangerContainer, borderColor = Danger.copy(alpha = 0.5f)) {
                 Text(stringResource(R.string.more_danger_zone).uppercase(), style = MaterialTheme.typography.labelLarge, color = Danger)
                 Spacer(Modifier.height(10.dp))
-                Text(stringResource(R.string.more_reset_hint), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                Text(stringResource(R.string.more_delete_hint), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
                 Spacer(Modifier.height(14.dp))
                 GhostButton(
-                    text = stringResource(if (state.isResetting) R.string.more_resetting else R.string.more_reset_button),
-                    onClick = { if (!state.isResetting) onResetData() },
+                    text = stringResource(if (state.isDeleting) R.string.more_deleting else R.string.more_delete_button),
+                    onClick = { if (!state.isDeleting) onDeleteAccount() },
                     contentColor = Danger,
                     modifier = Modifier.fillMaxWidth(),
                 )

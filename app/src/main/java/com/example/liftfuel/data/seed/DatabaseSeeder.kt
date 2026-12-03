@@ -1,27 +1,31 @@
 package com.example.liftfuel.data.seed
 
 import androidx.room.withTransaction
+import com.example.liftfuel.data.auth.PasswordHasher
 import com.example.liftfuel.data.local.LiftFuelDatabase
 import com.example.liftfuel.data.local.entity.TemplateExercise
+import com.example.liftfuel.data.local.entity.User
 import com.example.liftfuel.data.local.entity.WorkoutTemplate
 import java.time.Clock
 import java.time.LocalDate
 
 /**
  * Fills an empty database:
- * - the catalog (foods, exercises, templates, default reminders) on every install;
- * - the demo user's history only when [seedIfEmpty] is called with includeDemoData = true
- *   (debug builds, see BuildConfig.SEED_DEMO_DATA).
+ * - the shared catalog (foods, exercises, templates) on every install;
+ * - the demo account "alex" / "demo1234" with five weeks of history (tips are then found by
+ *   RecommendationEngine on the first start), only when
+ *   [seedIfEmpty] is called with includeDemoData = true (debug builds, see BuildConfig.SEED_DEMO_DATA).
  */
 class DatabaseSeeder(
     private val db: LiftFuelDatabase,
+    private val hasher: PasswordHasher,
     private val clock: Clock = Clock.systemDefaultZone(),
 ) {
 
     suspend fun seedIfEmpty(includeDemoData: Boolean) {
         db.withTransaction {
             if (db.foodDao().count() == 0) seedCatalog()
-            if (includeDemoData && db.userProfileDao().get() == null) seedDemoHistory()
+            if (includeDemoData && db.userDao().findByLogin(DEMO_LOGIN) == null) seedDemoAccount()
         }
     }
 
@@ -54,10 +58,23 @@ class DatabaseSeeder(
                 },
             )
         }
-        db.reminderDao().insertAll(ReminderSeed.defaults())
     }
 
-    private suspend fun seedDemoHistory() {
+    private suspend fun seedDemoAccount() {
+        val now = clock.instant()
+        val password = hasher.hash(DEMO_PASSWORD)
+        val userId = db.userDao().insert(
+            User(
+                login = DEMO_LOGIN,
+                displayName = "Alex",
+                passwordHash = password.hash,
+                passwordSalt = password.salt,
+                createdAt = now,
+            ),
+        )
+        // The demo user has all reminders switched on.
+        db.reminderDao().insertAll(ReminderSeed.defaults(userId).map { it.copy(enabled = true) })
+
         val catalog = CatalogLookup(
             foods = db.foodDao().getAll(),
             exercises = db.exerciseDao().getAll(),
@@ -67,6 +84,7 @@ class DatabaseSeeder(
             today = LocalDate.now(clock),
             zone = clock.zone,
             catalog = catalog,
+            userId = userId,
         ).generate()
 
         db.userProfileDao().upsert(history.profile)
@@ -77,7 +95,6 @@ class DatabaseSeeder(
             val analysisId = db.photoAnalysisDao().insertWithItems(photo.analysis, photo.items)
             db.mealEntryDao().insertAll(photo.entries.map { it.copy(photoAnalysisId = analysisId) })
         }
-        history.pendingPhotos.forEach { db.photoAnalysisDao().insert(it) }
 
         history.favorites.forEach { favorite ->
             db.favoriteMealDao().insertWithItems(favorite.meal, favorite.items)
@@ -85,15 +102,11 @@ class DatabaseSeeder(
         history.workouts.forEach { workout ->
             db.workoutDao().insertSessionWithSets(workout.session, workout.sets)
         }
-        db.recommendationDao().insertAllIfNew(history.recommendations)
+        // Tips are not seeded: RecommendationEngine finds them in this history on the first start.
+    }
 
-        // "Recent foods" on Add food = foods the demo user actually logged.
-        (history.meals + history.photoMeals.flatMap { it.entries })
-            .filter { it.foodId != null }
-            .groupBy { it.foodId!! }
-            .forEach { (foodId, entries) -> db.foodDao().markUsed(foodId, entries.maxOf { it.loggedAt }) }
-
-        // The demo user has reminders switched on.
-        db.reminderDao().setAllEnabled(true)
+    companion object {
+        const val DEMO_LOGIN = "alex"
+        const val DEMO_PASSWORD = "demo1234"
     }
 }

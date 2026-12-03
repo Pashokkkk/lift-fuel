@@ -1,7 +1,6 @@
 package com.example.liftfuel
 
 import android.app.Application
-import kotlinx.coroutines.launch
 
 class LiftFuelApp : Application() {
 
@@ -10,10 +9,7 @@ class LiftFuelApp : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Creating the container also starts first-start seeding (see AppContainer.databaseReady).
         container = AppContainer(this)
-        container.applicationScope.launch {
-            // Catalog on every install; demo history only in debug builds.
-            container.seeder.seedIfEmpty(includeDemoData = BuildConfig.SEED_DEMO_DATA)
-        }
     }
 }

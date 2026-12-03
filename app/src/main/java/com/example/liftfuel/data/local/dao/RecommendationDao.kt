@@ -12,15 +12,19 @@ import java.time.Instant
 @Dao
 interface RecommendationDao {
 
-    @Query("SELECT * FROM recommendations WHERE status = 'ACTIVE' ORDER BY createdAt DESC")
-    fun observeActive(): Flow<List<Recommendation>>
+    @Query("SELECT * FROM recommendations WHERE userId = :userId AND status = 'ACTIVE' ORDER BY createdAt DESC")
+    fun observeActive(userId: Long): Flow<List<Recommendation>>
 
-    /** Returns -1 when a tip with the same dedupeKey already exists. */
+    /** Returns -1 when this user already has a tip with the same dedupeKey. */
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertIfNew(recommendation: Recommendation): Long
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertAllIfNew(recommendations: List<Recommendation>): List<Long>
+
+    /** What the rule engine needs to avoid repeating itself: active tips and everything from the last two weeks. */
+    @Query("SELECT * FROM recommendations WHERE userId = :userId AND (status = 'ACTIVE' OR createdAt >= :since)")
+    suspend fun getActiveOrCreatedSince(userId: Long, since: Instant): List<Recommendation>
 
     @Query("SELECT * FROM recommendations WHERE id = :id")
     suspend fun getById(id: Long): Recommendation?

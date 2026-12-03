@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -18,13 +19,16 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.liftfuel.R
 import com.example.liftfuel.data.local.entity.Food
+import com.example.liftfuel.data.local.entity.FoodSource
 import com.example.liftfuel.data.local.entity.MealType
 import com.example.liftfuel.data.local.entity.Recommendation
 import com.example.liftfuel.ui.components.AmberButton
@@ -51,6 +56,7 @@ import com.example.liftfuel.ui.theme.Amber
 import com.example.liftfuel.ui.theme.AmberContainer
 import com.example.liftfuel.ui.theme.AmberOutline
 import com.example.liftfuel.ui.theme.CarbsColor
+import com.example.liftfuel.ui.theme.Danger
 import com.example.liftfuel.ui.theme.FatColor
 import com.example.liftfuel.ui.theme.Outline
 import com.example.liftfuel.ui.theme.ProteinColor
@@ -81,6 +87,8 @@ fun AddFoodSheet(
     date: LocalDate,
     onQueryChange: (String) -> Unit,
     onSelect: (Food) -> Unit,
+    onScan: () -> Unit,
+    onLookupBarcode: (String) -> Unit,
     onBack: () -> Unit,
     onGramsChange: (String) -> Unit,
     onMealTypeChange: (MealType) -> Unit,
@@ -103,7 +111,7 @@ fun AddFoodSheet(
             Spacer(Modifier.height(16.dp))
             val selected = state.selected
             if (selected == null) {
-                FoodSearch(state, onQueryChange, onSelect, Modifier.weight(1f))
+                FoodSearch(state, onQueryChange, onSelect, onScan, onLookupBarcode, Modifier.weight(1f))
             } else {
                 PortionForm(state, selected, onBack, onGramsChange, onMealTypeChange, onSave, Modifier.weight(1f))
             }
@@ -116,6 +124,8 @@ private fun FoodSearch(
     state: AddFoodUiState,
     onQueryChange: (String) -> Unit,
     onSelect: (Food) -> Unit,
+    onScan: () -> Unit,
+    onLookupBarcode: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
@@ -125,10 +135,16 @@ private fun FoodSearch(
             modifier = Modifier.fillMaxWidth(),
             placeholder = { Text(stringResource(R.string.add_food_search_hint)) },
             leadingIcon = { Icon(painterResource(R.drawable.ic_search), contentDescription = null, tint = TextSecondary) },
+            trailingIcon = {
+                IconButton(onClick = onScan) {
+                    Icon(painterResource(R.drawable.ic_barcode), contentDescription = stringResource(R.string.add_food_scan), tint = Amber)
+                }
+            },
             singleLine = true,
             shape = RoundedCornerShape(16.dp),
             colors = lfTextFieldColors(),
         )
+        BarcodeArea(state, onLookupBarcode)
         Spacer(Modifier.height(12.dp))
         Text(
             stringResource(if (state.query.isBlank()) R.string.add_food_recent else R.string.add_food_results).uppercase(),
@@ -171,6 +187,47 @@ private fun FoodSearch(
     }
 }
 
+/** "Look up barcode …" for typed digits, and the result of the last barcode lookup. */
+@Composable
+private fun BarcodeArea(state: AddFoodUiState, onLookupBarcode: (String) -> Unit) {
+    val status = state.barcode
+    val typed = state.typedBarcode
+    if (typed != null && status !is BarcodeStatus.Searching) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable { onLookupBarcode(typed) }
+                .padding(vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(painterResource(R.drawable.ic_barcode), contentDescription = null, tint = Amber, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.add_food_lookup_barcode, typed), style = MaterialTheme.typography.titleSmall, color = Amber)
+        }
+    }
+    when (status) {
+        BarcodeStatus.Idle -> Unit
+        is BarcodeStatus.Searching -> Row(Modifier.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(color = Amber, strokeWidth = 2.dp, modifier = Modifier.size(18.dp))
+            Spacer(Modifier.width(10.dp))
+            Text(stringResource(R.string.barcode_searching, status.code), style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        }
+        is BarcodeStatus.NotFound -> BarcodeMessage(stringResource(R.string.barcode_not_found, status.code))
+        is BarcodeStatus.Unavailable -> Column {
+            BarcodeMessage(stringResource(R.string.barcode_unavailable))
+            TextButton(onClick = { onLookupBarcode(status.code) }) {
+                Text(stringResource(R.string.barcode_retry), color = Amber)
+            }
+        }
+        BarcodeStatus.ScannerFailed -> BarcodeMessage(stringResource(R.string.barcode_scanner_failed))
+    }
+}
+
+@Composable
+private fun BarcodeMessage(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, color = Danger, modifier = Modifier.padding(top = 10.dp))
+}
+
 @Composable
 private fun PortionForm(
     state: AddFoodUiState,
@@ -189,6 +246,14 @@ private fun PortionForm(
             modifier = Modifier.clickable(onClick = onBack).padding(vertical = 6.dp),
         )
         Text(food.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        val brand = food.brand
+        if (brand != null) {
+            Text(brand, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        }
+        if (food.source == FoodSource.OPEN_FOOD_FACTS) {
+            // Open Food Facts data is under the ODbL licence, which asks for attribution.
+            Text(stringResource(R.string.off_attribution), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+        }
         Spacer(Modifier.height(16.dp))
         OutlinedTextField(
             value = state.gramsText,

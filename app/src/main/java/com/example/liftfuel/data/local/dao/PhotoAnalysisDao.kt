@@ -32,13 +32,32 @@ abstract class PhotoAnalysisDao {
     /** Used by the upload worker, e.g. getByStatus(PENDING) and getByStatus(FAILED). */
     @Query("SELECT * FROM photo_analyses WHERE status = :status ORDER BY createdAt ASC")
     abstract suspend fun getByStatus(status: PhotoStatus): List<PhotoAnalysis>
+    // ^ Deliberately not per user: the upload worker sends every waiting photo, whoever took it.
 
     /** Photos that still need attention (waiting, failed or ready to review). */
-    @Query("SELECT * FROM photo_analyses WHERE status != 'SAVED' ORDER BY createdAt DESC")
-    abstract fun observeUnsaved(): Flow<List<PhotoAnalysis>>
+    @Query("SELECT * FROM photo_analyses WHERE userId = :userId AND status != 'SAVED' ORDER BY createdAt DESC")
+    abstract fun observeUnsaved(userId: Long): Flow<List<PhotoAnalysis>>
 
     @Query("UPDATE photo_analyses SET status = :status WHERE id = :id")
     abstract suspend fun setStatus(id: Long, status: PhotoStatus)
+
+    @Transaction
+    @Query("SELECT * FROM photo_analyses WHERE id = :id")
+    abstract suspend fun getWithItems(id: Long): PhotoAnalysisWithItems?
+
+    /** Photos to send again: waiting for a connection, or interrupted while being analysed. */
+    @Query("SELECT * FROM photo_analyses WHERE userId = :userId AND status IN ('PENDING', 'ANALYZING') ORDER BY createdAt ASC")
+    abstract suspend fun getWaiting(userId: Long): List<PhotoAnalysis>
+
+    @Query("SELECT * FROM photo_analysis_items WHERE id = :id")
+    abstract suspend fun getItem(id: Long): PhotoAnalysisItem?
+
+    @Query("DELETE FROM photo_analysis_items WHERE id = :id")
+    abstract suspend fun deleteItemById(id: Long)
+
+    /** Items go too (ON DELETE CASCADE). */
+    @Query("DELETE FROM photo_analyses WHERE id = :id AND userId = :userId")
+    abstract suspend fun delete(userId: Long, id: Long)
 
     @Insert
     abstract suspend fun insertItems(items: List<PhotoAnalysisItem>): List<Long>

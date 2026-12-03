@@ -4,12 +4,17 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory
 import androidx.lifecycle.viewmodel.CreationExtras
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import com.example.liftfuel.BuildConfig
 import com.example.liftfuel.LiftFuelApp
+import com.example.liftfuel.ui.auth.AuthViewModel
 import com.example.liftfuel.ui.more.MoreViewModel
+import com.example.liftfuel.ui.onboarding.OnboardingViewModel
+import com.example.liftfuel.ui.photo.PhotoMealViewModel
 import com.example.liftfuel.ui.profile.ProfileViewModel
 import com.example.liftfuel.ui.stats.StatsViewModel
 import com.example.liftfuel.ui.today.AddFoodViewModel
 import com.example.liftfuel.ui.today.TodayViewModel
+import com.example.liftfuel.ui.workouts.LogWorkoutViewModel
 import com.example.liftfuel.ui.workouts.WorkoutsViewModel
 
 /**
@@ -20,26 +25,51 @@ object AppViewModelProvider {
     val Factory = viewModelFactory {
         initializer {
             val c = liftFuelApp().container
-            TodayViewModel(c.diaryRepository, c.profileRepository, c.recommendationRepository, c.clock)
+            AppViewModel(
+                c.sessionRepository,
+                c.profileRepository,
+                c.recommendationRepository,
+                awaitDatabase = { runCatching { c.databaseReady.await() } },
+            )
+        }
+        initializer {
+            AuthViewModel(liftFuelApp().container.sessionRepository, showDemoHint = BuildConfig.SEED_DEMO_DATA)
         }
         initializer {
             val c = liftFuelApp().container
-            AddFoodViewModel(c.diaryRepository, c.clock)
+            OnboardingViewModel(c.profileRepository, c.clock)
         }
         initializer {
             val c = liftFuelApp().container
-            WorkoutsViewModel(c.workoutRepository, c.clock)
+            TodayViewModel(c.sessionRepository, c.diaryRepository, c.profileRepository, c.recommendationRepository, c.clock)
         }
         initializer {
             val c = liftFuelApp().container
-            StatsViewModel(c.diaryRepository, c.profileRepository, c.clock)
+            AddFoodViewModel(c.sessionRepository, c.diaryRepository, c.clock)
         }
         initializer {
             val c = liftFuelApp().container
-            ProfileViewModel(c.profileRepository, c.clock)
+            PhotoMealViewModel(c.sessionRepository, c.photoRepository, c.clock)
         }
         initializer {
-            MoreViewModel(liftFuelApp().container.appDataRepository)
+            val c = liftFuelApp().container
+            WorkoutsViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock)
+        }
+        initializer {
+            val c = liftFuelApp().container
+            LogWorkoutViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock)
+        }
+        initializer {
+            val c = liftFuelApp().container
+            StatsViewModel(c.sessionRepository, c.diaryRepository, c.profileRepository, c.clock)
+        }
+        initializer {
+            val c = liftFuelApp().container
+            ProfileViewModel(c.sessionRepository, c.profileRepository, c.recommendationRepository, c.clock)
+        }
+        initializer {
+            val c = liftFuelApp().container
+            MoreViewModel(c.sessionRepository, c.appDataRepository)
         }
     }
 }

@@ -9,6 +9,9 @@ import com.example.liftfuel.data.local.entity.ActivityLevel
 import com.example.liftfuel.data.local.entity.Goal
 import com.example.liftfuel.data.local.entity.MealType
 import com.example.liftfuel.data.local.entity.Sex
+import com.example.liftfuel.domain.workout.ExerciseNames
+import com.example.liftfuel.domain.workout.ParsedSet
+import com.example.liftfuel.domain.workout.WorkoutKind
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -92,4 +95,40 @@ fun LocalDate.weekdayDayMonth(): String = weekdayName().replaceFirstChar { it.ti
 fun weekRange(start: LocalDate, end: LocalDate): String {
     val formatter = DateTimeFormatter.ofPattern("d MMM", locale())
     return "${start.format(formatter)} – ${end.format(formatter)}"
+}
+
+/** Built-in exercises are stored with English names; show the Ukrainian one when the app is in Ukrainian. */
+@Composable
+fun exerciseLabel(name: String): String =
+    if (stringResource(R.string.content_language) == "uk") ExerciseNames.ukrainian(name) ?: name else name
+
+@Composable
+fun workoutKindLabel(kind: WorkoutKind): String = stringResource(
+    when (kind) {
+        WorkoutKind.PUSH -> R.string.workout_kind_push
+        WorkoutKind.PULL -> R.string.workout_kind_pull
+        WorkoutKind.LEGS -> R.string.workout_kind_legs
+        WorkoutKind.UPPER -> R.string.workout_kind_upper
+        WorkoutKind.FULL_BODY -> R.string.workout_kind_full_body
+    },
+)
+
+/** "80 kg × 5", "Bodyweight × 10" or "? kg × 5" when a weighted set has no weight yet. */
+@Composable
+fun setLabel(weightKg: Double, reps: Int, bodyweight: Boolean): String = when {
+    weightKg > 0.0 -> stringResource(R.string.workouts_set, formatKg(weightKg), reps)
+    bodyweight -> stringResource(R.string.workouts_set_bodyweight, reps)
+    else -> stringResource(R.string.workouts_set_no_weight, reps)
+}
+
+/** "75 kg × 5, 5, 4" when the weight is the same, otherwise "75 kg × 5, 80 kg × 3". */
+@Composable
+fun setsSummary(sets: List<ParsedSet>, bodyweight: Boolean): String {
+    if (sets.isEmpty()) return ""
+    val sameWeight = sets.all { it.weightKg == sets[0].weightKg }
+    return if (sameWeight) {
+        setLabel(sets[0].weightKg, sets[0].reps, bodyweight) + sets.drop(1).joinToString("") { ", ${it.reps}" }
+    } else {
+        sets.map { setLabel(it.weightKg, it.reps, bodyweight) }.joinToString(", ")
+    }
 }

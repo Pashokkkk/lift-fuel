@@ -1,18 +1,29 @@
 package com.example.liftfuel.data.local.entity
 
 import androidx.room.Entity
+import androidx.room.ForeignKey
 import androidx.room.PrimaryKey
 import java.time.Instant
 import java.time.LocalDate
 import java.time.Period
 
 /**
- * The single user of the app (the table always has at most one row, id = 1).
+ * Body data and goals of one user (created on the onboarding screen right after registration).
  * Current body weight is not stored here: it is the latest [WeightEntry].
  */
-@Entity(tableName = "user_profile")
+@Entity(
+    tableName = "user_profile",
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+)
 data class UserProfile(
-    @PrimaryKey val id: Int = SINGLE_ROW_ID,
+    @PrimaryKey val userId: Long,
     val name: String,
     val sex: Sex,
     val birthDate: LocalDate,
@@ -30,11 +41,7 @@ data class UserProfile(
     val unitSystem: UnitSystem = UnitSystem.METRIC,
     val createdAt: Instant,
     val updatedAt: Instant,
-) {
-    companion object {
-        const val SINGLE_ROW_ID = 1
-    }
-}
+)
 
 /** The calorie target shown on the Today screen. */
 val UserProfile.dailyCalorieTarget: Int

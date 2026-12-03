@@ -44,8 +44,9 @@ class CatalogSeedTest {
 
     @Test
     fun defaultRemindersStartSwitchedOff() {
-        val reminders = ReminderSeed.defaults()
+        val reminders = ReminderSeed.defaults(userId = 5)
         assertEquals(3, reminders.size)
+        assertTrue(reminders.all { it.userId == 5L })
         assertTrue(reminders.none { it.enabled })
         assertTrue(reminders.all { it.days.isNotEmpty() })
     }

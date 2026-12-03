@@ -13,10 +13,19 @@ import java.time.LocalDate
  */
 @Entity(
     tableName = "photo_analyses",
-    indices = [Index("status"), Index("date")],
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("status"), Index(value = ["userId", "date"])],
 )
 data class PhotoAnalysis(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
     /** content:// or file:// URI of the (resized) photo in app storage. */
     val photoUri: String,
     val date: LocalDate,

@@ -14,8 +14,6 @@ import com.example.liftfuel.data.local.entity.MealType
 import com.example.liftfuel.data.local.entity.PhotoAnalysis
 import com.example.liftfuel.data.local.entity.PhotoAnalysisItem
 import com.example.liftfuel.data.local.entity.PhotoStatus
-import com.example.liftfuel.data.local.entity.Recommendation
-import com.example.liftfuel.data.local.entity.RecommendationType
 import com.example.liftfuel.data.local.entity.Sex
 import com.example.liftfuel.data.local.entity.UnitSystem
 import com.example.liftfuel.data.local.entity.UserProfile
@@ -23,7 +21,6 @@ import com.example.liftfuel.data.local.entity.WeightEntry
 import com.example.liftfuel.data.local.entity.WorkoutSession
 import com.example.liftfuel.data.local.entity.WorkoutSet
 import com.example.liftfuel.data.local.entity.WorkoutTemplate
-import com.example.liftfuel.data.local.entity.dailyCalorieTarget
 import com.example.liftfuel.data.local.entity.nutritionFor
 import com.example.liftfuel.domain.NutritionCalculator
 import java.time.DayOfWeek
@@ -66,10 +63,8 @@ data class DemoHistory(
     val weights: List<WeightEntry>,
     val meals: List<MealEntry>,
     val photoMeals: List<DemoPhotoMeal>,
-    val pendingPhotos: List<PhotoAnalysis>,
     val favorites: List<DemoFavorite>,
     val workouts: List<DemoWorkout>,
-    val recommendations: List<Recommendation>,
 )
 
 data class DemoPhotoMeal(
@@ -98,6 +93,8 @@ class DemoDataGenerator(
     private val today: LocalDate,
     private val zone: ZoneId,
     private val catalog: CatalogLookup,
+    /** The demo account every generated row belongs to. */
+    private val userId: Long,
     randomSeed: Int = 42,
 ) {
     private val random = Random(randomSeed)
@@ -109,16 +106,13 @@ class DemoDataGenerator(
         val photoMeal = photoMeal(date = today.minusDays(PHOTO_MEAL_DAYS_AGO))
         val meals = meals(skipDinnerOn = photoMeal.analysis.date)
         val workouts = workouts()
-        val recommendations = recommendations(profile, weights, meals + photoMeal.entries, workouts)
         return DemoHistory(
             profile = profile,
             weights = weights,
             meals = meals,
             photoMeals = listOf(photoMeal),
-            pendingPhotos = listOf(pendingPhoto()),
             favorites = favorites(),
             workouts = workouts,
-            recommendations = recommendations,
         )
     }
 
@@ -137,6 +131,7 @@ class DemoDataGenerator(
         )
         val createdAt = at(startDate, 7, 15)
         return UserProfile(
+            userId = userId,
             name = "Alex",
             sex = Sex.MALE,
             birthDate = birthDate,
@@ -171,6 +166,7 @@ class DemoDataGenerator(
             val mustLog = daysAgo == 0 || daysAgo == HISTORY_DAYS - 1
             if (skipped && !mustLog) continue
             entries += WeightEntry(
+                userId = userId,
                 date = date,
                 weightKg = round1(if (dayIndex == 0) START_WEIGHT_KG else trend + noise),
                 createdAt = at(date, 7, 30 + random.nextInt(0, 20)),
@@ -241,6 +237,7 @@ class DemoDataGenerator(
     private fun favorites(): List<DemoFavorite> = favoritePlans.mapIndexed { index, (name, mealType, portions) ->
         DemoFavorite(
             meal = FavoriteMeal(
+                userId = userId,
                 name = name,
                 defaultMealType = mealType,
                 createdAt = at(startDate.plusDays(index + 1L), 20, 0),
@@ -305,6 +302,7 @@ class DemoDataGenerator(
     ): MealEntry {
         val nutrition = food.nutritionFor(grams)
         return MealEntry(
+            userId = userId,
             date = date,
             mealType = mealType,
             foodId = food.id,
@@ -325,6 +323,7 @@ class DemoDataGenerator(
     private fun photoMeal(date: LocalDate): DemoPhotoMeal {
         val takenAt = at(date, 19, 10)
         val analysis = PhotoAnalysis(
+            userId = userId,
             photoUri = "demo://photos/stir_fry.jpg",
             date = date,
             mealType = MealType.DINNER,
@@ -376,6 +375,7 @@ class DemoDataGenerator(
         val savedAt = takenAt.plusSeconds(90)
         val entries = items.mapIndexed { index, item ->
             MealEntry(
+                userId = userId,
                 date = date,
                 mealType = MealType.DINNER,
                 foodId = item.matchedFoodId,
@@ -394,15 +394,6 @@ class DemoDataGenerator(
         }
         return DemoPhotoMeal(analysis, items, entries)
     }
-
-    /** A snack photo taken offline today, still waiting for WorkManager to send it. */
-    private fun pendingPhoto() = PhotoAnalysis(
-        photoUri = "demo://photos/pending_snack.jpg",
-        date = today,
-        mealType = MealType.SNACK,
-        status = PhotoStatus.PENDING,
-        createdAt = at(today, 10, 40),
-    )
 
     // ---------------------------------------------------------------- Workouts
 
@@ -508,6 +499,7 @@ class DemoDataGenerator(
 
             DemoWorkout(
                 session = WorkoutSession(
+                    userId = userId,
                     templateId = templateRow.id,
                     name = template.name,
                     date = date,
@@ -521,75 +513,10 @@ class DemoDataGenerator(
 
     // ---------------------------------------------------------------- Tips
 
-    private fun recommendations(
-        profile: UserProfile,
-        weights: List<WeightEntry>,
-        meals: List<MealEntry>,
-        workouts: List<DemoWorkout>,
-    ): List<Recommendation> {
-        val createdAt = at(today, 7, 45)
-        val tips = mutableListOf<Recommendation>()
-
-        // 1. Weight trend off-goal for two weeks → small calorie cut.
-        val recentAvg = weights.filter { it.date > today.minusDays(7) }.map { it.weightKg }.average()
-        val earlierAvg = weights.filter { it.date in today.minusDays(20)..today.minusDays(14) }.map { it.weightKg }.average()
-        val target = profile.dailyCalorieTarget
-        tips += Recommendation(
-            type = RecommendationType.CALORIE_ADJUSTMENT,
-            title = "Lower your daily target by 150 kcal",
-            message = "Your goal is to lose weight, but your weight has hardly changed for two weeks. " +
-                "Try ${target - CALORIE_STEP} kcal a day instead of $target kcal.",
-            reason = "Your 7-day average weight went from ${fmt(earlierAvg)} kg to ${fmt(recentAvg)} kg in 14 days. " +
-                "For your goal we look for a drop of about 0.25–0.5 kg per week.",
-            suggestedValue = -CALORIE_STEP.toDouble(),
-            dedupeKey = "CALORIE_ADJUSTMENT:$today",
-            createdAt = createdAt,
-        )
-
-        // 2. All sets at the top of the rep range → add weight.
-        val featured = catalog.exercise(FEATURED_EXERCISE)
-        val lastFeatured = workouts.last { workout -> workout.sets.any { it.exerciseId == featured.id && !it.isWarmup } }
-        val workingSets = lastFeatured.sets.filter { it.exerciseId == featured.id && !it.isWarmup }
-        val weight = workingSets.first().weightKg
-        val repMax = workingSets.first().targetReps ?: workingSets.first().reps
-        tips += Recommendation(
-            type = RecommendationType.INCREASE_WEIGHT,
-            title = "Add ${fmt(featured.weightIncrementKg)} kg to ${featured.name.lowercase()}",
-            message = "Next time try ${fmt(weight + featured.weightIncrementKg)} kg. " +
-                "It's fine if you get fewer reps at first.",
-            reason = "On ${lastFeatured.session.date.dayOfWeek.displayName()} you did all ${workingSets.size} sets " +
-                "at the top of your range: $repMax reps at ${fmt(weight)} kg.",
-            suggestedValue = weight + featured.weightIncrementKg,
-            relatedExerciseId = featured.id,
-            dedupeKey = "INCREASE_WEIGHT:${featured.id}:${lastFeatured.session.date}",
-            createdAt = createdAt,
-        )
-
-        // 3. Protein under 90 % of target over the last 7 full days → reminder.
-        val lastWeek = today.minusDays(7)..today.minusDays(1)
-        val avgProtein = meals.filter { it.date in lastWeek }.sumOf { it.proteinG } / 7
-        val percent = (avgProtein / profile.proteinTargetG * 100).roundToInt()
-        if (percent < 90) {
-            tips += Recommendation(
-                type = RecommendationType.PROTEIN_REMINDER,
-                title = "Protein is running low",
-                message = "Aim for about ${profile.proteinTargetG} g a day. " +
-                    "A pot of Greek yogurt or a protein shake adds 20–30 g.",
-                reason = "Your average over the last 7 days is ${avgProtein.roundToInt()} g, about $percent% of your target.",
-                suggestedValue = profile.proteinTargetG.toDouble(),
-                dedupeKey = "PROTEIN_REMINDER:$today",
-                createdAt = createdAt,
-            )
-        }
-        return tips
-    }
-
     // ---------------------------------------------------------------- Helpers
 
     private fun at(date: LocalDate, hour: Int, minute: Int): Instant =
         date.atTime(hour, minute).atZone(zone).toInstant()
-
-    private fun DayOfWeek.displayName(): String = name.lowercase().replaceFirstChar { it.uppercase() }
 
     companion object {
         const val HISTORY_DAYS = 35
@@ -599,13 +526,9 @@ class DemoDataGenerator(
         const val START_WEIGHT_KG = 82.4
         const val WEEKLY_LOSS_KG = 0.42
         const val HEIGHT_CM = 178.0
-        const val CALORIE_STEP = 150
         const val FEATURED_EXERCISE = "Barbell bench press"
 
         private fun round1(value: Double): Double = (value * 10).roundToInt() / 10.0
-
-        private fun fmt(value: Double): String =
-            if (value % 1.0 == 0.0) value.toInt().toString() else "%.1f".format(java.util.Locale.US, value)
 
         private fun roundToIncrement(value: Double, increment: Double): Double =
             if (increment <= 0.0) value else (value / increment).roundToInt() * increment

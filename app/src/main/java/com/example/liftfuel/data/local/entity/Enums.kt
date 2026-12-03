@@ -68,6 +68,7 @@ enum class Equipment { BARBELL, DUMBBELL, MACHINE, CABLE, BODYWEIGHT, KETTLEBELL
 
 enum class RecommendationType { CALORIE_ADJUSTMENT, INCREASE_WEIGHT, PROTEIN_REMINDER }
 
-enum class RecommendationStatus { ACTIVE, DISMISSED, APPLIED }
+/** EXPIRED: the rule engine withdrew the tip (e.g. a newer workout already used more weight). */
+enum class RecommendationStatus { ACTIVE, DISMISSED, APPLIED, EXPIRED }
 
 enum class ReminderType { MEAL_LOGGING, WORKOUT_DAY, DAILY_SUMMARY }

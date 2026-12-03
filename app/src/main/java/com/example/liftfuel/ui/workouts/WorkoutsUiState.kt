@@ -6,6 +6,9 @@ import java.time.Duration
 import java.time.LocalDate
 
 data class SetUi(
+    /** Row id, for editing or deleting the set. */
+    val id: Long,
+    /** Position within the exercise (1, 2, 3…), so deleting a set leaves no gaps. */
     val number: Int,
     val weightKg: Double,
     val reps: Int,
@@ -95,8 +98,8 @@ fun SessionWithSets.toUi(history: List<SetHistoryPoint>): SessionUi {
             ExerciseBlockUi(
                 exerciseId = exercise.id,
                 name = exercise.name,
-                sets = ordered.map { set ->
-                    SetUi(set.setNumber, set.weightKg, set.reps, set.isWarmup, isRecord = set.id == recordSetId)
+                sets = ordered.mapIndexed { index, set ->
+                    SetUi(set.id, index + 1, set.weightKg, set.reps, set.isWarmup, isRecord = set.id == recordSetId)
                 },
                 hasRecord = isRecord,
             )
@@ -105,7 +108,8 @@ fun SessionWithSets.toUi(history: List<SetHistoryPoint>): SessionUi {
     return SessionUi(
         id = session.id,
         name = session.name,
-        durationMinutes = session.finishedAt?.let { Duration.between(session.startedAt, it).toMinutes() },
+        // Logged afterwards in one go → no real duration to show.
+        durationMinutes = session.finishedAt?.let { Duration.between(session.startedAt, it).toMinutes() }?.takeIf { it > 0 },
         exercises = blocks,
         volumeKg = sets.map { it.workoutSet }.filterNot { it.isWarmup }.sumOf { it.weightKg * it.reps },
     )

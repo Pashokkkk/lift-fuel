@@ -14,6 +14,12 @@ import java.time.Instant
     tableName = "recommendations",
     foreignKeys = [
         ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+        ForeignKey(
             entity = Exercise::class,
             parentColumns = ["id"],
             childColumns = ["relatedExerciseId"],
@@ -21,13 +27,14 @@ import java.time.Instant
         ),
     ],
     indices = [
-        Index(value = ["dedupeKey"], unique = true),
-        Index("status"),
+        Index(value = ["userId", "dedupeKey"], unique = true),
+        Index(value = ["userId", "status"]),
         Index("relatedExerciseId"),
     ],
 )
 data class Recommendation(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
     val type: RecommendationType,
     val title: String,
     val message: String,

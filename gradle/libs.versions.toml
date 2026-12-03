@@ -12,6 +12,10 @@ room = "2.8.5"
 # KSP is no longer tied to the Kotlin version (2.3.x works with Kotlin 2.2+ and AGP 9 built-in Kotlin).
 # If Gradle sync reports a KSP problem, try the newest 2.3.x from https://github.com/google/ksp/releases
 ksp = "2.3.6"
+# Barcode scanning by Google Play services: no camera permission needed.
+playServicesCodeScanner = "16.1.0"
+# Unit tests only: Android has org.json built in, plain JVM tests don't.
+orgJson = "20250517"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -33,6 +37,8 @@ androidx-compose-material3 = { group = "androidx.compose.material3", name = "mat
 androidx-room-runtime = { group = "androidx.room", name = "room-runtime", version.ref = "room" }
 androidx-room-ktx = { group = "androidx.room", name = "room-ktx", version.ref = "room" }
 androidx-room-compiler = { group = "androidx.room", name = "room-compiler", version.ref = "room" }
+play-services-code-scanner = { group = "com.google.android.gms", name = "play-services-code-scanner", version.ref = "playServicesCodeScanner" }
+org-json = { group = "org.json", name = "json", version.ref = "orgJson" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }

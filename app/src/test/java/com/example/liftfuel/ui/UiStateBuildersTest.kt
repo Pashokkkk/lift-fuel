@@ -31,6 +31,7 @@ class UiStateBuildersTest {
     private val history = TestCatalog.demoHistory()
 
     private fun entry(meal: MealType, kcal: Double, protein: Double = 10.0, date: LocalDate = today) = MealEntry(
+        userId = TestCatalog.USER_ID,
         date = date,
         mealType = meal,
         foodId = null,
@@ -52,7 +53,7 @@ class UiStateBuildersTest {
             today = today,
             profile = history.profile,
             entries = listOf(entry(MealType.DINNER, 600.0), entry(MealType.BREAKFAST, 400.0), entry(MealType.BREAKFAST, 100.0)),
-            tips = history.recommendations,
+            tips = emptyList(),
         )
         assertEquals(listOf(MealType.BREAKFAST, MealType.DINNER), state.meals.map { it.mealType })
         assertEquals(500.0, state.meals.first().kcal, 0.001)
@@ -172,7 +173,7 @@ class UiStateBuildersTest {
 
     @Test
     fun statsWeightTrendUsesSevenDayAverage() {
-        val weights = (0L..13L).map { WeightEntry(date = today.minusDays(13 - it), weightKg = 80.0 - it * 0.1, createdAt = Instant.EPOCH) }
+        val weights = (0L..13L).map { WeightEntry(userId = TestCatalog.USER_ID, date = today.minusDays(13 - it), weightKg = 80.0 - it * 0.1, createdAt = Instant.EPOCH) }
         val state = buildStatsUiState(StatsPeriod.WEEK, today, emptyList(), weights, history.profile)
         assertEquals(7, state.weights.count { it != null })
         val expectedLast = weights.takeLast(7).map { it.weightKg }.average()
@@ -183,7 +184,7 @@ class UiStateBuildersTest {
     @Test
     fun movingAverageSkipsDaysWithoutWeighIns() {
         val result = TrendCalculator.movingAverage(
-            entries = listOf(WeightEntry(date = today.minusDays(20), weightKg = 80.0, createdAt = Instant.EPOCH)),
+            entries = listOf(WeightEntry(userId = TestCatalog.USER_ID, date = today.minusDays(20), weightKg = 80.0, createdAt = Instant.EPOCH)),
             days = listOf(today),
         )
         assertEquals(listOf<Double?>(null), result)

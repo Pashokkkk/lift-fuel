@@ -7,9 +7,21 @@ import androidx.room.PrimaryKey
 import java.time.Instant
 
 /** A saved combination of foods that can be logged again in one tap. */
-@Entity(tableName = "favorite_meals")
+@Entity(
+    tableName = "favorite_meals",
+    foreignKeys = [
+        ForeignKey(
+            entity = User::class,
+            parentColumns = ["id"],
+            childColumns = ["userId"],
+            onDelete = ForeignKey.CASCADE,
+        ),
+    ],
+    indices = [Index("userId")],
+)
 data class FavoriteMeal(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val userId: Long,
     val name: String,
     val defaultMealType: MealType? = null,
     val createdAt: Instant,

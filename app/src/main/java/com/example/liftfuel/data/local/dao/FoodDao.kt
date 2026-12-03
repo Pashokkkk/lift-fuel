@@ -6,17 +6,17 @@ import androidx.room.Query
 import androidx.room.Update
 import com.example.liftfuel.data.local.entity.Food
 import kotlinx.coroutines.flow.Flow
-import java.time.Instant
 
+/** The food table is shared by all users (it is a catalog, not personal data). */
 @Dao
 interface FoodDao {
 
-    /** Case-insensitive search by name or brand; favourites and recently used foods first. */
+    /** Case-insensitive search by name or brand. */
     @Query(
         """
         SELECT * FROM foods
         WHERE name LIKE '%' || :query || '%' OR brand LIKE '%' || :query || '%'
-        ORDER BY isFavorite DESC, COALESCE(lastUsedAt, 0) DESC, name COLLATE NOCASE ASC
+        ORDER BY (CASE WHEN name LIKE :query || '%' THEN 0 ELSE 1 END), name COLLATE NOCASE ASC
         LIMIT :limit
         """,
     )
@@ -26,11 +26,26 @@ interface FoodDao {
         """
         SELECT * FROM foods
         WHERE name LIKE '%' || :query || '%' OR brand LIKE '%' || :query || '%'
-        ORDER BY isFavorite DESC, COALESCE(lastUsedAt, 0) DESC, name COLLATE NOCASE ASC
+        ORDER BY (CASE WHEN name LIKE :query || '%' THEN 0 ELSE 1 END), name COLLATE NOCASE ASC
         LIMIT :limit
         """,
     )
     suspend fun searchOnce(query: String, limit: Int): List<Food>
+
+    /** Foods this user logged most recently ("Recent" on the Add food sheet). */
+    @Query(
+        """
+        SELECT f.* FROM foods f
+        INNER JOIN (
+            SELECT foodId, MAX(loggedAt) AS lastLogged FROM meal_entries
+            WHERE userId = :userId AND foodId IS NOT NULL
+            GROUP BY foodId
+        ) recent ON recent.foodId = f.id
+        ORDER BY recent.lastLogged DESC
+        LIMIT :limit
+        """,
+    )
+    fun observeRecentForUser(userId: Long, limit: Int): Flow<List<Food>>
 
     /** Exact, case-insensitive match; first step when matching AI photo items. */
     @Query("SELECT * FROM foods WHERE name = :name COLLATE NOCASE LIMIT 1")
@@ -45,12 +60,6 @@ interface FoodDao {
     @Query("SELECT * FROM foods ORDER BY name COLLATE NOCASE ASC")
     suspend fun getAll(): List<Food>
 
-    @Query("SELECT * FROM foods WHERE isFavorite = 1 ORDER BY name COLLATE NOCASE ASC")
-    fun observeFavorites(): Flow<List<Food>>
-
-    @Query("SELECT * FROM foods WHERE lastUsedAt IS NOT NULL ORDER BY lastUsedAt DESC LIMIT :limit")
-    fun observeRecent(limit: Int): Flow<List<Food>>
-
     @Query("SELECT COUNT(*) FROM foods")
     suspend fun count(): Int
 
@@ -62,10 +71,4 @@ interface FoodDao {
 
     @Update
     suspend fun update(food: Food)
-
-    @Query("UPDATE foods SET isFavorite = :favorite WHERE id = :id")
-    suspend fun setFavorite(id: Long, favorite: Boolean)
-
-    @Query("UPDATE foods SET lastUsedAt = :usedAt WHERE id = :id")
-    suspend fun markUsed(id: Long, usedAt: Instant)
 }

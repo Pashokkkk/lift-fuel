@@ -26,6 +26,9 @@ object TestCatalog {
 
     val lookup = CatalogLookup(foods, exercises, templates)
 
+    /** The demo account's id in tests. */
+    const val USER_ID = 7L
+
     fun demoHistory(today: LocalDate = this.today): DemoHistory =
-        DemoDataGenerator(today = today, zone = zone, catalog = lookup).generate()
+        DemoDataGenerator(today = today, zone = zone, catalog = lookup, userId = USER_ID).generate()
 }

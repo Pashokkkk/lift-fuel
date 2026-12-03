@@ -2,6 +2,8 @@ package com.example.liftfuel.ui.workouts
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.liftfuel.data.auth.SessionRepository
+import com.example.liftfuel.data.repository.RecommendationRepository
 import com.example.liftfuel.data.repository.WorkoutRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +21,9 @@ import java.time.temporal.TemporalAdjusters
 
 /** Workouts tab: one week at a time, with the chosen day's workouts and records. */
 class WorkoutsViewModel(
+    private val session: SessionRepository,
     private val workouts: WorkoutRepository,
+    private val recommendations: RecommendationRepository,
     private val clock: Clock,
 ) : ViewModel() {
 
@@ -27,15 +31,17 @@ class WorkoutsViewModel(
     private val selectedDate = MutableStateFlow<LocalDate?>(LocalDate.now(clock))
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private val sessions = weekStart.flatMapLatest { workouts.observeSessionsBetween(it, it.plusDays(6)) }
-
-    val uiState: StateFlow<WorkoutsUiState> = combine(
-        weekStart,
-        selectedDate,
-        sessions,
-        workouts.observeWorkingSetHistory(),
-    ) { start, selected, sessions, history ->
-        buildWorkoutsUiState(start, LocalDate.now(clock), selected, sessions, history)
+    val uiState: StateFlow<WorkoutsUiState> = session.forCurrentUser(
+        whenLoggedOut = WorkoutsUiState(weekStart = mondayOf(LocalDate.now(clock)), today = LocalDate.now(clock)),
+    ) { userId ->
+        combine(
+            weekStart,
+            selectedDate,
+            weekStart.flatMapLatest { workouts.observeSessionsBetween(userId, it, it.plusDays(6)) },
+            workouts.observeWorkingSetHistory(userId),
+        ) { start, selected, sessions, history ->
+            buildWorkoutsUiState(start, LocalDate.now(clock), selected, sessions, history)
+        }
     }.stateIn(
         scope = viewModelScope,
         started = SharingStarted.WhileSubscribed(5_000),
@@ -54,7 +60,34 @@ class WorkoutsViewModel(
     }
 
     fun deleteSession(sessionId: Long) {
-        viewModelScope.launch { workouts.deleteSession(sessionId) }
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch {
+            workouts.deleteSession(userId, sessionId)
+            refreshTips(userId)
+        }
+    }
+
+    fun updateSet(setId: Long, weightKg: Double, reps: Int) {
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch {
+            workouts.updateSet(userId, setId, weightKg, reps)
+            refreshTips(userId)
+        }
+    }
+
+    /** Deleting the last set of a workout deletes the workout. */
+    fun deleteSet(setId: Long) {
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch {
+            workouts.deleteSet(userId, setId)
+            refreshTips(userId)
+        }
+    }
+
+    /** After saving a workout, show the day it was saved to. */
+    fun showDay(date: LocalDate) {
+        weekStart.value = mondayOf(date)
+        selectedDate.value = date
     }
 
     private fun changeWeek(weeks: Long) {
@@ -62,6 +95,11 @@ class WorkoutsViewModel(
         val today = LocalDate.now(clock)
         // Keep today selected when coming back to the current week; otherwise show the hint.
         selectedDate.value = if (mondayOf(today) == weekStart.value) today else null
+    }
+
+    /** Edited history can make an "add weight" tip appear or go away. */
+    private suspend fun refreshTips(userId: Long) {
+        runCatching { recommendations.refresh(userId) }
     }
 
     private fun mondayOf(date: LocalDate): LocalDate = date.with(TemporalAdjusters.previousOrSame(DayOfWeek.MONDAY))

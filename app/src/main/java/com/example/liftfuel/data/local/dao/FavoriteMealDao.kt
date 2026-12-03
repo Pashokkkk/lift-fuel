@@ -1,7 +1,6 @@
 package com.example.liftfuel.data.local.dao
 
 import androidx.room.Dao
-import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.Query
 import androidx.room.Transaction
@@ -15,8 +14,8 @@ import java.time.Instant
 abstract class FavoriteMealDao {
 
     @Transaction
-    @Query("SELECT * FROM favorite_meals ORDER BY COALESCE(lastUsedAt, createdAt) DESC")
-    abstract fun observeAllWithItems(): Flow<List<FavoriteMealWithItems>>
+    @Query("SELECT * FROM favorite_meals WHERE userId = :userId ORDER BY COALESCE(lastUsedAt, createdAt) DESC")
+    abstract fun observeAllWithItems(userId: Long): Flow<List<FavoriteMealWithItems>>
 
     @Transaction
     @Query("SELECT * FROM favorite_meals WHERE id = :id")
@@ -39,6 +38,6 @@ abstract class FavoriteMealDao {
     @Query("UPDATE favorite_meals SET lastUsedAt = :usedAt WHERE id = :id")
     abstract suspend fun markUsed(id: Long, usedAt: Instant)
 
-    @Delete
-    abstract suspend fun delete(meal: FavoriteMeal)
+    @Query("DELETE FROM favorite_meals WHERE id = :id AND userId = :userId")
+    abstract suspend fun delete(userId: Long, id: Long)
 }

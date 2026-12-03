@@ -13,6 +13,7 @@ import com.example.liftfuel.data.local.dao.PhotoAnalysisDao
 import com.example.liftfuel.data.local.dao.RecommendationDao
 import com.example.liftfuel.data.local.dao.ReminderDao
 import com.example.liftfuel.data.local.dao.StatsDao
+import com.example.liftfuel.data.local.dao.UserDao
 import com.example.liftfuel.data.local.dao.UserProfileDao
 import com.example.liftfuel.data.local.dao.WeightDao
 import com.example.liftfuel.data.local.dao.WorkoutDao
@@ -27,6 +28,7 @@ import com.example.liftfuel.data.local.entity.PhotoAnalysisItem
 import com.example.liftfuel.data.local.entity.Recommendation
 import com.example.liftfuel.data.local.entity.Reminder
 import com.example.liftfuel.data.local.entity.TemplateExercise
+import com.example.liftfuel.data.local.entity.User
 import com.example.liftfuel.data.local.entity.UserProfile
 import com.example.liftfuel.data.local.entity.WeightEntry
 import com.example.liftfuel.data.local.entity.WorkoutSession
@@ -35,6 +37,7 @@ import com.example.liftfuel.data.local.entity.WorkoutTemplate
 
 @Database(
     entities = [
+        User::class,
         UserProfile::class,
         WeightEntry::class,
         Food::class,
@@ -51,13 +54,15 @@ import com.example.liftfuel.data.local.entity.WorkoutTemplate
         Recommendation::class,
         Reminder::class,
     ],
-    // v2: meal_entries.fiberG. Pre-release, so the destructive fallback below re-seeds.
-    version = 2,
+    // v2: meal_entries.fiberG. v3: users + userId in every user-owned table.
+    // Pre-release, so the destructive fallback below re-seeds.
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
 abstract class LiftFuelDatabase : RoomDatabase() {
 
+    abstract fun userDao(): UserDao
     abstract fun userProfileDao(): UserProfileDao
     abstract fun weightDao(): WeightDao
     abstract fun foodDao(): FoodDao

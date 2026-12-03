@@ -2,10 +2,12 @@ package com.example.liftfuel.ui
 
 import androidx.annotation.DrawableRes
 import androidx.annotation.StringRes
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
@@ -22,13 +24,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.liftfuel.R
+import com.example.liftfuel.ui.auth.AuthRoute
 import com.example.liftfuel.ui.more.MoreRoute
+import com.example.liftfuel.ui.onboarding.OnboardingRoute
 import com.example.liftfuel.ui.profile.ProfileRoute
 import com.example.liftfuel.ui.stats.StatsRoute
 import com.example.liftfuel.ui.today.TodayRoute
@@ -48,12 +55,32 @@ enum class AppTab(@StringRes val label: Int, @DrawableRes val icon: Int) {
     MORE(R.string.tab_more, R.drawable.ic_settings),
 }
 
+/** Root: loader → login/registration → onboarding → the five tabs, decided by [AppViewModel]. */
+@Composable
+fun LiftFuelAppUi(viewModel: AppViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
+    val state by viewModel.state.collectAsStateWithLifecycle()
+    when (val current = state) {
+        AppState.Loading -> LoadingScreen()
+        AppState.LoggedOut -> AuthRoute()
+        is AppState.NeedsProfile -> OnboardingRoute(userId = current.userId, displayName = current.displayName)
+        is AppState.Ready -> MainTabs()
+    }
+}
+
+@Composable
+private fun LoadingScreen() {
+    Box(Modifier.fillMaxSize().background(Background), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = Amber)
+    }
+}
+
 /**
  * App shell: bottom navigation + one screen per tab. Each screen gets its own ViewModel
  * (scoped to the activity, so a tab keeps its state when you switch away and back).
+ * Logging out removes this from the screen, so the next user starts on Today.
  */
 @Composable
-fun LiftFuelAppUi() {
+private fun MainTabs() {
     var tab by rememberSaveable { mutableStateOf(AppTab.TODAY) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
@@ -74,7 +101,7 @@ fun LiftFuelAppUi() {
                 AppTab.TODAY -> TodayRoute(showMessage)
                 AppTab.WORKOUTS -> WorkoutsRoute(showMessage)
                 AppTab.STATS -> StatsRoute()
-                AppTab.PROFILE -> ProfileRoute()
+                AppTab.PROFILE -> ProfileRoute(showMessage)
                 AppTab.MORE -> MoreRoute()
             }
         }

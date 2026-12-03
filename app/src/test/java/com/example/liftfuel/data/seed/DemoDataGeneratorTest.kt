@@ -3,7 +3,6 @@ package com.example.liftfuel.data.seed
 import com.example.liftfuel.data.local.entity.EntrySource
 import com.example.liftfuel.data.local.entity.MealType
 import com.example.liftfuel.data.local.entity.PhotoStatus
-import com.example.liftfuel.data.local.entity.RecommendationType
 import com.example.liftfuel.data.local.entity.dailyCalorieTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,6 +16,22 @@ class DemoDataGeneratorTest {
     private val history = TestCatalog.demoHistory()
 
     @Test
+    fun everyRowBelongsToTheDemoUser() {
+        val owners = buildList {
+            add(history.profile.userId)
+            addAll(history.weights.map { it.userId })
+            addAll(history.meals.map { it.userId })
+            history.photoMeals.forEach { photo ->
+                add(photo.analysis.userId)
+                addAll(photo.entries.map { it.userId })
+            }
+            addAll(history.favorites.map { it.meal.userId })
+            addAll(history.workouts.map { it.session.userId })
+        }
+        assertEquals(setOf(TestCatalog.USER_ID), owners.toSet())
+    }
+
+    @Test
     fun isDeterministic() {
         assertEquals(history, TestCatalog.demoHistory())
     }
@@ -24,8 +39,8 @@ class DemoDataGeneratorTest {
     @Test
     fun containsWellOver100Records() {
         val total = history.weights.size + history.meals.size + history.workouts.size +
-            history.workouts.sumOf { it.sets.size } + history.recommendations.size +
-            history.favorites.size + history.photoMeals.size + history.pendingPhotos.size
+            history.workouts.sumOf { it.sets.size } +
+            history.favorites.size + history.photoMeals.size
         assertTrue("Only $total records", total >= 300)
     }
 
@@ -70,7 +85,6 @@ class DemoDataGeneratorTest {
         assertEquals(photo.items.size, photo.entries.size)
         assertTrue(photo.entries.all { it.isEstimate && it.source == EntrySource.PHOTO && it.confidence != null })
         assertTrue(photo.items.any { it.matchedFoodId == null })
-        assertEquals(PhotoStatus.PENDING, history.pendingPhotos.single().status)
     }
 
     @Test
@@ -96,26 +110,11 @@ class DemoDataGeneratorTest {
     }
 
     @Test
-    fun everyTipExplainsWhy() {
-        val tips = history.recommendations
-        assertEquals(
-            setOf(RecommendationType.CALORIE_ADJUSTMENT, RecommendationType.INCREASE_WEIGHT, RecommendationType.PROTEIN_REMINDER),
-            tips.map { it.type }.toSet(),
-        )
-        assertEquals(tips.size, tips.map { it.dedupeKey }.toSet().size)
-        tips.forEach { tip ->
-            assertFalse(tip.title, tip.reason.isBlank())
-            assertFalse(tip.title, tip.message.isBlank())
-        }
-    }
-
-    @Test
     fun worksForAnyStartDay() {
         // Seeding happens on install, so the generator must cope with every weekday.
         (0L..6L).forEach { offset ->
             val other = TestCatalog.demoHistory(today = today.plusDays(offset))
             assertTrue(other.workouts.isNotEmpty())
-            assertEquals(3, other.recommendations.size)
         }
     }
 }

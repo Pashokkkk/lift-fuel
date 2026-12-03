@@ -103,25 +103,28 @@ object TemplateSeed {
     )
 }
 
-/** Default reminders, created switched off; the user enables them in Settings. */
+/** Default reminders for a new user, created switched off; the user enables them in More. */
 object ReminderSeed {
 
     private val EVERY_DAY: Set<DayOfWeek> = DayOfWeek.entries.toSet()
 
-    fun defaults(): List<Reminder> = listOf(
+    fun defaults(userId: Long): List<Reminder> = listOf(
         Reminder(
+            userId = userId,
             type = ReminderType.MEAL_LOGGING,
             label = "Log your lunch",
             timeOfDay = LocalTime.of(13, 30),
             days = EVERY_DAY,
         ),
         Reminder(
+            userId = userId,
             type = ReminderType.WORKOUT_DAY,
             label = "Workout today",
             timeOfDay = LocalTime.of(17, 0),
             days = setOf(DayOfWeek.MONDAY, DayOfWeek.WEDNESDAY, DayOfWeek.FRIDAY),
         ),
         Reminder(
+            userId = userId,
             type = ReminderType.DAILY_SUMMARY,
             label = "Your daily summary",
             timeOfDay = LocalTime.of(21, 0),
