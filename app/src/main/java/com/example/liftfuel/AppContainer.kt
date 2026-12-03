@@ -1,6 +1,7 @@
 package com.example.liftfuel
 
 import android.content.Context
+import android.util.Log
 import com.example.liftfuel.data.auth.PasswordHasher
 import com.example.liftfuel.data.auth.SessionRepository
 import com.example.liftfuel.data.auth.SharedPreferencesSessionStore
@@ -79,6 +80,7 @@ class AppContainer(context: Context) {
         },
         store = AndroidPhotoStore(context),
         language = { context.getString(R.string.content_language) },
+        log = { message, error -> Log.w("LiftFuel", message, error) },
         clock = clock,
     )
     val recommendationRepository = RecommendationRepository(database, profileRepository, AndroidTipTexts(context), clock)

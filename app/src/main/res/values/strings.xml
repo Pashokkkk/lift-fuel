@@ -265,7 +265,8 @@
     <string name="photo_import_failed">Couldn\'t open the photo. Try another one or use the gallery.</string>
     <string name="photo_preparing">Preparing the photo…</string>
     <string name="photo_analyzing">Recognising the foods…</string>
-    <string name="photo_pending">No connection right now. The photo is saved and will be analysed when you are online, or tap Try again.</string>
+    <string name="photo_pending">Couldn\'t reach Gemini right now. The photo is saved: it will be sent again the next time you open the app, or tap Try again.</string>
+    <string name="photo_busy">Gemini is busy right now, so the photo wasn\'t analysed yet. It is saved: tap Try again in a minute, or it will be sent again the next time you open the app.</string>
     <string name="photo_failed">The photo couldn\'t be analysed: %1$s</string>
     <string name="photo_nothing_found">No food found on this photo.</string>
     <string name="photo_check_hint">Tap a food to fix its name or portion.</string>
@@ -284,8 +285,9 @@
     <string name="photo_edit_hint">Calories and macros change with the portion.</string>
     <string name="photo_remove_item">Remove from the meal</string>
     <string name="photo_waiting_title">Meal photo · %1$s</string>
+    <string name="photo_error_details">Details: %1$s</string>
     <string name="photo_status_ready">Ready to check</string>
-    <string name="photo_status_pending">Waiting for the internet</string>
+    <string name="photo_status_pending">Not sent yet: tap to retry</string>
     <string name="photo_status_failed">Couldn\'t analyse: tap to retry</string>
     <string name="photo_status_analyzing">Analysing…</string>
     <plurals name="workouts_label">

@@ -81,10 +81,13 @@ For real recognition:
 2. Add it to `local.properties` in the project root (this file is in `.gitignore` — never commit the key):
    ```
    GEMINI_API_KEY=your-key
-   # optional, default: gemini-flash-latest
-   GEMINI_MODEL=gemini-flash-latest
+   # optional, default: gemini-3.5-flash
+   GEMINI_MODEL=gemini-3.5-flash
    ```
 3. Sync Gradle and run the app again.
 
-The photo is downsized to 1024 px before it is sent. The free tier is fine for testing; a public release would call
+Gemini is asked to think briefly (`thinkingLevel: low`), so a plate usually takes a few seconds.
+If the main model is overloaded (HTTP 503), out of free quota (429), not found or silent for 40 s, the app tries
+`gemini-3.1-flash-lite` and then `gemini-flash-latest`; the reason is shown under "Details" in the photo sheet
+and written to Logcat (tag `LiftFuel`). The photo is downsized to 1024 px before it is sent. The free tier is fine for testing; a public release would call
 Gemini through a backend (or Firebase AI Logic + App Check) so the key is not shipped inside the APK.

@@ -263,7 +263,8 @@
     <string name="photo_import_failed">Не вдалося відкрити фото. Спробуйте інше або виберіть з галереї.</string>
     <string name="photo_preparing">Готую фото…</string>
     <string name="photo_analyzing">Розпізнаю продукти…</string>
-    <string name="photo_pending">Зараз немає зʼєднання. Фото збережено: його буде проаналізовано, коли зʼявиться інтернет, або натисніть «Спробувати ще раз».</string>
+    <string name="photo_pending">Зараз не вдалося звʼязатися з Gemini. Фото збережено: його буде надіслано ще раз, коли ви знову відкриєте застосунок, або натисніть «Спробувати ще раз».</string>
+    <string name="photo_busy">Gemini зараз перевантажений, тому фото ще не проаналізовано. Воно збережене: натисніть «Спробувати ще раз» за хвилину, або його буде надіслано знову, коли ви відкриєте застосунок.</string>
     <string name="photo_failed">Не вдалося проаналізувати фото: %1$s</string>
     <string name="photo_nothing_found">На цьому фото не знайдено їжі.</string>
     <string name="photo_check_hint">Натисніть на продукт, щоб виправити назву чи порцію.</string>
@@ -282,8 +283,9 @@
     <string name="photo_edit_hint">Калорії та БЖВ змінюються разом із порцією.</string>
     <string name="photo_remove_item">Прибрати зі страви</string>
     <string name="photo_waiting_title">Фото страви · %1$s</string>
+    <string name="photo_error_details">Подробиці: %1$s</string>
     <string name="photo_status_ready">Готово до перевірки</string>
-    <string name="photo_status_pending">Чекає на інтернет</string>
+    <string name="photo_status_pending">Ще не надіслано: натисніть, щоб повторити</string>
     <string name="photo_status_failed">Не вдалося: натисніть, щоб повторити</string>
     <string name="photo_status_analyzing">Аналізую…</string>
     <plurals name="workouts_label">
