@@ -39,7 +39,7 @@ enum class FoodCategory {
 enum class FoodSource { BUILT_IN, OPEN_FOOD_FACTS, USER, AI_ESTIMATE }
 
 /** How a meal entry was logged. */
-enum class EntrySource { SEARCH, BARCODE, PHOTO, FAVORITE, QUICK_ADD }
+enum class EntrySource { SEARCH, BARCODE, PHOTO, FAVORITE, QUICK_ADD, VOICE }
 
 enum class Confidence { LOW, MEDIUM, HIGH }
 

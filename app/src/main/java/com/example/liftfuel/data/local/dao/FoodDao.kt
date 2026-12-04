@@ -57,6 +57,10 @@ interface FoodDao {
     @Query("SELECT * FROM foods WHERE id = :id")
     suspend fun getById(id: Long): Food?
 
+    /** Built-in foods found by their Ukrainian name (see FoodNames.search). */
+    @Query("SELECT * FROM foods WHERE name IN (:names)")
+    fun observeByNames(names: List<String>): Flow<List<Food>>
+
     @Query("SELECT * FROM foods ORDER BY name COLLATE NOCASE ASC")
     suspend fun getAll(): List<Food>
 

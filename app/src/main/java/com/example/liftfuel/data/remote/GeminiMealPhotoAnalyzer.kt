@@ -2,7 +2,6 @@ package com.example.liftfuel.data.remote
 
 import com.example.liftfuel.data.local.entity.Confidence
 import com.example.liftfuel.domain.photo.AnalyzerRejectedException
-import com.example.liftfuel.domain.photo.AnalyzerUnavailableException
 import com.example.liftfuel.domain.photo.DetectedFood
 import com.example.liftfuel.domain.photo.MealPhotoAnalyzer
 import com.example.liftfuel.domain.photo.PhotoResult
@@ -12,10 +11,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.IOException
 import java.net.ConnectException
-import java.net.HttpURLConnection
 import java.net.NoRouteToHostException
 import java.net.SocketTimeoutException
-import java.net.URI
 import java.net.UnknownHostException
 import java.util.Base64
 
@@ -26,82 +23,25 @@ import java.util.Base64
  * App Check instead of living in the APK.
  */
 class GeminiMealPhotoAnalyzer(
-    private val apiKey: String,
+    apiKey: String,
     /** Main model, from GEMINI_MODEL in local.properties (default gemini-3.5-flash). */
-    private val model: String,
-    /** Tried in order when the main model is overloaded (503), out of quota (429) or not found (404). */
-    private val fallbackModels: List<String> = FALLBACK_MODELS,
-    private val baseUrl: String = "https://generativelanguage.googleapis.com/v1beta",
-    private val readTimeoutMs: Int = READ_TIMEOUT_MS,
+    model: String,
+    /** Tried in order when the main model is overloaded (503), out of quota (429), not found (404) or too slow. */
+    fallbackModels: List<String> = FALLBACK_MODELS,
+    baseUrl: String = GeminiClient.DEFAULT_BASE_URL,
+    readTimeoutMs: Int = GeminiClient.READ_TIMEOUT_MS,
 ) : MealPhotoAnalyzer {
+
+    private val client = GeminiClient(apiKey, model, fallbackModels, baseUrl, readTimeoutMs)
 
     override suspend fun analyze(jpeg: ByteArray, language: String): PhotoResult = withContext(Dispatchers.IO) {
         val image = Base64.getEncoder().encodeToString(jpeg)
-        val body = GeminiRequest.build(image, language).toByteArray()
-        val plainBody = GeminiRequest.build(image, language, quickThinking = false).toByteArray()
-        val models = (listOf(model) + fallbackModels).distinct()
-        var firstProblem: String? = null
-        for (candidate in models) {
-            try {
-                return@withContext request(candidate, body, plainBody)
-            } catch (e: ModelUnavailableException) {
-                if (firstProblem == null) firstProblem = e.message
-            }
-        }
-        val alsoTried = models.drop(1)
-        throw AnalyzerUnavailableException(
-            if (alsoTried.isEmpty()) firstProblem.orEmpty() else "$firstProblem (also tried ${alsoTried.joinToString()})",
+        val answer = client.generate(
+            body = GeminiRequest.build(image, language).toByteArray(),
+            plainBody = GeminiRequest.build(image, language, quickThinking = false).toByteArray(),
         )
+        GeminiResponseParser.parse(answer.response, fallbackModel = answer.model)
     }
-
-    /**
-     * One model, one attempt. No connection at all → AnalyzerUnavailableException (other models won't help);
-     * busy, slow, out of quota or unknown model → ModelUnavailableException (the next model may answer).
-     */
-    private fun request(model: String, body: ByteArray, plainBody: ByteArray?): PhotoResult {
-        val connection = try {
-            URI("$baseUrl/models/$model:generateContent").toURL().openConnection() as HttpURLConnection
-        } catch (e: IOException) {
-            throw AnalyzerUnavailableException(networkErrorMessage(e), e)
-        }
-        try {
-            connection.requestMethod = "POST"
-            connection.doOutput = true
-            connection.connectTimeout = CONNECT_TIMEOUT_MS
-            connection.readTimeout = readTimeoutMs
-            connection.setRequestProperty("Content-Type", "application/json")
-            connection.setRequestProperty("x-goog-api-key", apiKey)
-            connection.connect()
-            val (code, text) = try {
-                connection.outputStream.use { it.write(body) }
-                val code = connection.responseCode
-                val text = (if (code in 200..299) connection.inputStream else connection.errorStream)
-                    ?.bufferedReader()?.use { it.readText() }.orEmpty()
-                code to text
-            } catch (e: SocketTimeoutException) {
-                // Connected, but the model is too slow right now.
-                throw ModelUnavailableException("Gemini did not answer in time")
-            }
-            val reason = GeminiResponseParser.errorMessage(text)
-            return when {
-                code in 200..299 -> GeminiResponseParser.parse(text, fallbackModel = model)
-                // A model that doesn't know thinkingLevel: ask again without it.
-                code == 400 && plainBody != null && reason?.contains("thinking", ignoreCase = true) == true ->
-                    request(model, plainBody, null)
-                // Busy, out of quota or no such model: the next model may still answer.
-                code == 429 || code == 404 || code >= 500 -> throw ModelUnavailableException(httpErrorMessage(code, text))
-                // Bad key, blocked region, bad request: the same for every model.
-                else -> throw AnalyzerRejectedException(reason ?: "Gemini HTTP $code")
-            }
-        } catch (e: IOException) {
-            if (e is AnalyzerUnavailableException) throw e
-            throw AnalyzerUnavailableException(networkErrorMessage(e), e)
-        } finally {
-            connection.disconnect()
-        }
-    }
-
-    private class ModelUnavailableException(message: String) : Exception(message)
 
     companion object {
         /**
@@ -109,9 +49,6 @@ class GeminiMealPhotoAnalyzer(
          * a free-tier Flash-Lite, then whatever the newest Flash is.
          */
         val FALLBACK_MODELS = listOf("gemini-3.5-flash", "gemini-3.1-flash-lite", "gemini-flash-latest")
-        const val CONNECT_TIMEOUT_MS = 15_000
-        /** Per model; with quick thinking a plate usually takes a few seconds. */
-        const val READ_TIMEOUT_MS = 40_000
     }
 }
 
@@ -192,6 +129,20 @@ object GeminiResponseParser {
 
     fun parse(response: String, fallbackModel: String): PhotoResult {
         val root = JSONObject(response)
+        val json = JSONObject(answerText(response))
+        val list = json.optJSONArray("items") ?: JSONArray()
+        val items = (0 until list.length()).mapNotNull { list.optJSONObject(it)?.let(::item) }
+        return PhotoResult(
+            items = items,
+            overallConfidence = confidence(json.optString("overall_confidence")),
+            notes = json.optString("notes").trim().takeIf { it.isNotEmpty() && !json.isNull("notes") },
+            modelName = root.optString("modelVersion").takeIf { it.isNotBlank() } ?: fallbackModel,
+        )
+    }
+
+    /** The JSON the model wrote: the first non-"thought" text part, without a ```json fence. */
+    fun answerText(response: String): String {
+        val root = JSONObject(response)
         val candidate = root.optJSONArray("candidates")?.optJSONObject(0)
             ?: throw AnalyzerRejectedException(blockedReason(root) ?: "Gemini gave no answer")
         val parts = candidate.optJSONObject("content")?.optJSONArray("parts")
@@ -202,15 +153,7 @@ object GeminiResponseParser {
             .map { it.optString("text") }
             .firstOrNull { it.isNotBlank() }
             ?: throw AnalyzerRejectedException("Gemini answer has no text")
-        val json = JSONObject(stripFence(text))
-        val list = json.optJSONArray("items") ?: JSONArray()
-        val items = (0 until list.length()).mapNotNull { list.optJSONObject(it)?.let(::item) }
-        return PhotoResult(
-            items = items,
-            overallConfidence = confidence(json.optString("overall_confidence")),
-            notes = json.optString("notes").trim().takeIf { it.isNotEmpty() && !json.isNull("notes") },
-            modelName = root.optString("modelVersion").takeIf { it.isNotBlank() } ?: fallbackModel,
-        )
+        return stripFence(text)
     }
 
     /** Error text from a non-2xx answer, e.g. "API key not valid. Please pass a valid API key." */

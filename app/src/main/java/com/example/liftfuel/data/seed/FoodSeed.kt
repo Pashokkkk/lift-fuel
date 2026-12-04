@@ -97,6 +97,10 @@ object FoodSeed {
             food("Parmesan", DAIRY_EGGS, 392, 35.8, 3.2, 25.8, servingG = 10, servingLabel = "1 tbsp grated"),
             food("Halloumi", DAIRY_EGGS, 316, 21.2, 1.6, 25.0, servingG = 80),
             food("Cream cheese, light", DAIRY_EGGS, 149, 7.4, 4.3, 11.0, servingG = 30),
+            // Ukrainian everyday foods (approximate values; added 4.12 for Ukrainian search and voice logging).
+            food("Kefir 2.5%", DAIRY_EGGS, 51, 2.9, 4.0, 2.5, servingG = 250, servingLabel = "1 glass"),
+            food("Sour cream 15%", DAIRY_EGGS, 160, 2.6, 3.0, 15.0, servingG = 30, servingLabel = "2 tbsp"),
+            food("Syrnyky (cottage cheese pancakes)", DAIRY_EGGS, 220, 14.0, 18.0, 10.0, fiber = 0.5, servingG = 120, servingLabel = "2 pieces"),
 
             // ---- Grains, bread & potatoes ----
             food("White rice, cooked", GRAINS_BREAD, 130, 2.7, 28.2, 0.3, fiber = 0.4, servingG = 180, servingLabel = "1 cup"),
@@ -121,6 +125,7 @@ object FoodSeed {
             food("Rice cakes", GRAINS_BREAD, 387, 8.2, 81.5, 2.8, fiber = 4.2, servingG = 9, servingLabel = "1 cake", barcode = "2001234000062"),
             food("Potatoes, boiled", GRAINS_BREAD, 87, 1.9, 20.1, 0.1, fiber = 1.8, servingG = 200),
             food("Sweet potato, baked", GRAINS_BREAD, 90, 2.0, 20.7, 0.2, fiber = 3.3, servingG = 200),
+            food("Buckwheat, cooked", GRAINS_BREAD, 92, 3.4, 19.9, 0.6, fiber = 2.7, servingG = 150),
 
             // ---- Fruit ----
             food("Banana", FRUIT, 89, 1.1, 22.8, 0.3, fiber = 2.6, servingG = 120, servingLabel = "1 medium"),
@@ -226,6 +231,8 @@ object FoodSeed {
             food("French fries", READY_MEALS, 312, 3.4, 41.4, 14.7, fiber = 3.8, servingG = 150, servingLabel = "1 medium portion"),
             food("Chicken nuggets", READY_MEALS, 296, 15.3, 18.0, 19.0, fiber = 1.0, servingG = 100, servingLabel = "6 pieces"),
             food("Salmon nigiri", READY_MEALS, 145, 6.5, 24.0, 2.5, fiber = 0.3, servingG = 30, servingLabel = "1 piece"),
+            food("Borscht", READY_MEALS, 55, 3.0, 5.5, 2.3, fiber = 1.2, servingG = 300, servingLabel = "1 bowl"),
+            food("Varenyky with potato", READY_MEALS, 195, 5.0, 32.0, 5.0, fiber = 1.5, servingG = 200, servingLabel = "1 portion"),
 
             // ---- Sauces & condiments ----
             food("Tomato ketchup", SAUCES, 101, 1.0, 27.4, 0.1, fiber = 0.3, servingG = 15, servingLabel = "1 tbsp"),

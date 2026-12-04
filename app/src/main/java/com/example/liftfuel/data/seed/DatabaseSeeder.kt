@@ -24,9 +24,16 @@ class DatabaseSeeder(
 
     suspend fun seedIfEmpty(includeDemoData: Boolean) {
         db.withTransaction {
-            if (db.foodDao().count() == 0) seedCatalog()
+            if (db.foodDao().count() == 0) seedCatalog() else addNewBuiltInFoods()
             if (includeDemoData && db.userDao().findByLogin(DEMO_LOGIN) == null) seedDemoAccount()
         }
+    }
+
+    /** Built-in foods added in an app update reach phones that were seeded by an older version. */
+    private suspend fun addNewBuiltInFoods() {
+        val existing = db.foodDao().getAll().map { it.name }.toSet()
+        val missing = FoodSeed.foods(createdAt = clock.instant()).filter { it.name !in existing }
+        if (missing.isNotEmpty()) db.foodDao().insertAll(missing)
     }
 
     private suspend fun seedCatalog() {

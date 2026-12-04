@@ -9,6 +9,7 @@ import com.example.liftfuel.data.local.entity.ActivityLevel
 import com.example.liftfuel.data.local.entity.Goal
 import com.example.liftfuel.data.local.entity.MealType
 import com.example.liftfuel.data.local.entity.Sex
+import com.example.liftfuel.domain.food.FoodNames
 import com.example.liftfuel.domain.workout.ExerciseNames
 import com.example.liftfuel.domain.workout.ParsedSet
 import com.example.liftfuel.domain.workout.WorkoutKind
@@ -96,6 +97,11 @@ fun weekRange(start: LocalDate, end: LocalDate): String {
     val formatter = DateTimeFormatter.ofPattern("d MMM", locale())
     return "${start.format(formatter)} – ${end.format(formatter)}"
 }
+
+/** Built-in foods are stored with English names; show the Ukrainian one when the app is in Ukrainian. */
+@Composable
+fun foodLabel(name: String): String =
+    if (stringResource(R.string.content_language) == "uk") FoodNames.ukrainian(name) ?: name else name
 
 /** Built-in exercises are stored with English names; show the Ukrainian one when the app is in Ukrainian. */
 @Composable

@@ -3,5 +3,7 @@
     <!-- Window background shown before Compose draws (avoids a white flash on start). -->
     <color name="lf_background">#FF121212</color>
     <color name="black">#FF000000</color>
+    <!-- Tints the reminder notification icon (same amber as the app). -->
+    <color name="notification_accent">#FFF5AB35</color>
     <color name="white">#FFFFFFFF</color>
 </resources>

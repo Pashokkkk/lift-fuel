@@ -11,7 +11,7 @@ recommendations that always explain *why* they are shown. All data is stored loc
 - ✅ **Onboarding**: after sign-up — sex, age, height, weight, activity, goal → daily targets calculated live
 - ✅ **Data layer**: Room database (16 tables, 13 DAOs), every user table linked to `users` with `ON DELETE CASCADE`,
   type converters, calorie/macro/fibre targets (Mifflin-St Jeor)
-- ✅ **Mock data**: 153 foods, 48 exercises, 7 workout templates; debug builds also get a demo account with 5 weeks of history
+- ✅ **Mock data**: 159 foods, 48 exercises, 7 workout templates; debug builds also get a demo account with 5 weeks of history
 - ✅ **UI (MVVM)**: five tabs — Today, Training, Stats, Profile, More — each with its own ViewModel and `StateFlow` UI state
   - Today: calorie ring, macro + fibre bars, meals by type, add food (search, portion, meal), tips that explain *why*;
     **barcode**: scan with the camera (Google code scanner, no camera permission) or type the digits → local foods first,
@@ -21,25 +21,40 @@ recommendations that always explain *why* they are shown. All data is stored loc
     Without internet the photo waits on the Today screen and is analysed later; without an API key a demo analyzer is used
   - Training: week strip, workouts per day, total volume, personal records;
     **log a workout by text or voice** — "Squat 80 for 5, 5, 4", "Жим лежачи 60 кг 3x8", "Підтягування 3 по 10" —
-    recognised offline into cards you can check (last time, new record), fix and save; tap any saved set to edit or delete it
+    recognised into cards you can check (last time, new record), fix and save; tap any saved set to edit or delete it.
+    With a Gemini key the note goes to the AI first (Flash-Lite, any writing style, answers must use the app's exercise
+    names); offline, without a key or after 12 s the built-in parser recognises it, e.g.
+    "pull ups with weight 3 sets by 15, 20, 25 kg 10, 8, 6 reps"
   - Stats: 7 / 14 / 31 days — averages, calories vs target, macros, fibre, weight with 7-day average
   - Profile: daily targets (recalculate from latest weight), body parameters, log today's weight, log out
-  - More: reminders, what is stored for you, delete account
+  - More: reminders (on/off, time and days, "Send a test now"), what is stored for you, delete account
 - ✅ **Tips engine** (`domain/recommendation/RecommendationEngine`): three rules on the user's own data, each tip says *why*:
   - calories: 7-day average weight now vs two weeks ago against the goal's pace → ±100–150 kcal (never below 1500/1200);
   - add weight: every working set of the latest workout hit its reps → next weight (bodyweight: one more rep);
   - protein: under 90 % of the target over the last week → a reminder, withdrawn when protein is back on track.
   Runs when the app opens and after a workout, a set edit or a weigh-in; texts are in the app's language
-- ✅ **Unit tests**: 86 tests (seed data, converters, calculator, screen state builders, personal records,
+- ✅ **Reminders** (WorkManager + notifications): log a meal (breakfast / lunch / dinner by time), workout day,
+  daily summary (calories and protein against the goals). They skip what is already logged, are dropped when
+  more than 3 hours late, only show for the logged-in account, and open the right tab when tapped.
+  Android 13+ asks for the notification permission when a reminder is switched on
+- ✅ **Food by voice or text** (`domain/food/FoodPhraseParser`, offline): "200 г курячої грудки, рис і банан на обід"
+  → chicken 200 g, rice 1 serving, banana 1 serving, meal = lunch → check, change portions → add all to the diary.
+  Understands grams/kg/ml/l, pieces, halves, cups, spoons, servings, number words, "з/with" combinations
+  ("кава з молоком" → latte) and foods said one after another. With a Gemini key, dictated meals (or "Recognise with AI")
+  also go to the AI: any wording, foods matched to the food table by exact name, and dishes the table doesn't have
+  ("котлета по-київськи") estimated and saved as estimates; the offline result is used when the AI can't answer
+- ✅ **Ukrainian food names**: all 159 built-in foods (incl. гречка, борщ, вареники, сирники, кефір, сметана) are shown
+  and found in Ukrainian ("кур" → chicken breast); stored names stay English, so data is the same in both languages
+- ✅ **Unit tests**: 125 tests (seed data, converters, calculator, screen state builders, personal records,
   password hashing, login/registration, onboarding validation, workout phrase parsing, tip rules,
-  Open Food Facts parsing, Gemini request/response, photo review state)
+  Open Food Facts parsing, Gemini request/response and model fallback, photo review state, reminder rules,
+  dictated meals and Ukrainian food search, AI workout recognition against a local fake Gemini server)
 - ✅ **Languages**: English (default) and Ukrainian
-- ⏳ Reminder notifications, voice food logging
 
 ## Tech stack
 
 Kotlin · Jetpack Compose + Material 3 · MVVM (ViewModel + StateFlow + repositories) · Room 2.8 + KSP ·
-Google code scanner · Open Food Facts API · Gemini API (meal photos) · min SDK 26
+Google code scanner · Open Food Facts API · Gemini API (meal photos) · WorkManager (reminders) · min SDK 26
 
 ## Project structure
 
@@ -48,13 +63,16 @@ app/src/main/java/com/example/liftfuel/
 ├── data/auth/      accounts: PasswordHasher, SessionStore, SessionRepository (register / login / logout)
 ├── data/local/     Room entities, DAOs, query models, database, converters
 ├── data/remote/    Open Food Facts client + parser (barcode), Gemini meal photo analyzer
+├── data/reminder/  WorkManager scheduler, ReminderWorker, notifications
 ├── data/photo/     photo storage: copies, downsizes (max 1024 px) and rotates photos into app storage
 ├── data/seed/      built-in catalog + demo history generator
 ├── data/repository/ repositories — the only way ViewModels reach the database
 ├── domain/         business logic (NutritionCalculator, TrendCalculator,
 │                   workout/: WorkoutTextParser, ExerciseMatcher, Ukrainian exercise names;
 │                   recommendation/: RecommendationEngine, TipTexts;
-│                   photo/: MealPhotoAnalyzer interface + offline demo analyzer)
+│                   photo/: MealPhotoAnalyzer interface + offline demo analyzer;
+│                   reminder/: ReminderPlanner — when a reminder is due and what it says;
+│                   food/: FoodNames (Ukrainian names), FoodMatcher + FoodPhraseParser (dictated meals))
 └── ui/             AppViewModel (login → onboarding → tabs), auth/, onboarding/,
                     and one package per tab: XxxScreen (Compose) + XxxViewModel + XxxUiState
 ```
@@ -89,5 +107,7 @@ For real recognition:
 Gemini is asked to think briefly (`thinkingLevel: low`), so a plate usually takes a few seconds.
 If the main model is overloaded (HTTP 503), out of free quota (429), not found or silent for 40 s, the app tries
 `gemini-3.1-flash-lite` and then `gemini-flash-latest`; the reason is shown under "Details" in the photo sheet
-and written to Logcat (tag `LiftFuel`). The photo is downsized to 1024 px before it is sent. The free tier is fine for testing; a public release would call
+and written to Logcat (tag `LiftFuel`). The same key turns on AI recognition of workout notes and dictated meals; only the note's text and the exercise or
+food list are sent.
+The photo is downsized to 1024 px before it is sent. The free tier is fine for testing; a public release would call
 Gemini through a backend (or Firebase AI Logic + App Check) so the key is not shipped inside the APK.

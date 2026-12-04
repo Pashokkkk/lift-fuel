@@ -25,6 +25,8 @@ data class ParsedEntry(
  * - `присід 80 на 5 3 підходи`, `80 на 5 x3`, `80x5x3` — the same set three times
  * - `жим 3x8 60`, `3x8 по 60`, `3 sets of 8 at 60` — sets × reps plus a weight
  * - `підтягування 3 по 10`, `віджимання 20, 15` — bodyweight
+ * - `pull ups with weight 3 sets by 15, 20, 25 kg 10, 8, 6 reps`, `15, 20, 25 кг на 10, 8, 6` —
+ *   a list of weights and a list of reps, paired in order (one weight or one reps value applies to all)
  * - `62,5` and `62.5` both work; `кг`, `kg`, `повторів`, `reps`, `підходи`, `sets` are optional.
  */
 class WorkoutTextParser(private val matcher: ExerciseMatcher) {
@@ -125,6 +127,7 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
     // ---- Meaning of the numbers ----
 
     private fun interpret(tokens: List<Tok>, load: Load): Pair<List<ParsedSet>, Boolean> {
+        pairedLists(tokens)?.let { return it to false }
         val bodyweight = load == Load.BODYWEIGHT
         val segments = mutableListOf(mutableListOf<Tok>())
         tokens.forEach { if (it == Kw.SEP) segments += mutableListOf<Tok>() else segments.last() += it }
@@ -144,6 +147,71 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
             if (result.weight != null) currentWeight = result.weight
         }
         return sets.filter { it.reps in 1..MAX_REPS && it.weightKg in 0.0..MAX_WEIGHT_KG } to weightMissing
+    }
+
+    /**
+     * "15, 20, 25 kg 10, 8, 6 reps" / "10, 8, 6 повторів з 15, 20, 25 кг": two runs of numbers, one of them
+     * weights and the other reps, paired in order. A run is weights when it has "kg" or follows "з/at/with",
+     * reps when it has "reps" or follows "на/for/по/of"; the other run gets the other role.
+     * Null when the numbers don't look like that, so the usual rules apply.
+     */
+    private fun pairedLists(tokens: List<Tok>): List<ParsedSet>? {
+        class Run(val after: Kw?) {
+            val nums = mutableListOf<Num>()
+        }
+        val runs = mutableListOf<Run>()
+        var open: Run? = null
+        var lastKeyword: Kw? = null
+        for (token in tokens) {
+            when (token) {
+                is Nums -> {
+                    if (token.values.size != 1) return null // "80x5" style
+                    val n = token.values[0]
+                    if (n.unit == Mark.SETS) {
+                        open = null
+                        lastKeyword = null
+                        continue
+                    }
+                    val run = open ?: Run(lastKeyword).also { runs += it }
+                    run.nums += n
+                    // "25 kg" or "6 reps" ends its run: the next number starts the other list.
+                    open = if (n.unit == null) run else null
+                    lastKeyword = null
+                }
+                Kw.SEP -> Unit
+                is Kw -> {
+                    open = null
+                    lastKeyword = token
+                }
+                is Word -> {
+                    open = null
+                    lastKeyword = null
+                }
+            }
+        }
+        if (runs.size != 2 || runs.none { it.nums.size >= 2 }) return null
+
+        /** true = weights, false = reps, null = can't tell. */
+        fun role(run: Run): Boolean? = when {
+            run.nums.any { it.unit == Mark.KG } -> true
+            run.nums.any { it.unit == Mark.REPS } -> false
+            run.after == Kw.AT -> true
+            run.after == Kw.FOR || run.after == Kw.PO -> false
+            else -> null
+        }
+        val (first, second) = runs
+        val firstIsWeights = role(first) ?: role(second)?.not() ?: return null
+        val secondIsWeights = role(second) ?: !firstIsWeights
+        if (firstIsWeights == secondIsWeights) return null
+        val weights = (if (firstIsWeights) first else second).nums.map { it.value }
+        val reps = (if (firstIsWeights) second else first).nums.map { it.asCount ?: return null }
+        val sets = when {
+            weights.size == reps.size -> weights.zip(reps) { w, r -> ParsedSet(w, r) }
+            weights.size == 1 -> reps.map { ParsedSet(weights[0], it) }
+            reps.size == 1 -> weights.map { ParsedSet(it, reps[0]) }
+            else -> return null
+        }
+        return sets.filter { it.reps in 1..MAX_REPS && it.weightKg in 0.0..MAX_WEIGHT_KG }.ifEmpty { null }
     }
 
     private class SegmentResult(
@@ -177,7 +245,8 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
                         i++
                     }
                 }
-                Kw.AT -> if (next != null) {
+                // "з 60", "at 60" is a weight; "with weight 3 sets" is not.
+                Kw.AT -> if (next != null && next.values[0].unit != Mark.SETS && next.values[0].unit != Mark.REPS) {
                     weight = next.values[0].value
                     i++
                 }
@@ -299,6 +368,7 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
         private val IGNORED_WORDS = setOf(
             "кг", "kg", "x", "х", "раз", "рази", "разів", "повтори", "повторів", "повторень", "reps", "rep",
             "підходи", "підходів", "підхід", "sets", "set", "в", "у", "до", "для", "the", "a", "робочих", "робочі",
+            "by", "each", "кожен", "кожний",
         )
 
         private val TOKEN = Regex("""\d+(?:\.\d+)?(?:kg|r|s)?(?:x\d+(?:\.\d+)?(?:kg|r|s)?)*|\p{L}+|[,+@]""")
@@ -313,6 +383,12 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
             s = s.replace(Regex("""(\d)\s*(кілограм\p{L}*|кіло|кг|kgs|kg)(?!\p{L})"""), "$1kg")
             s = s.replace(Regex("""(\d)\s*(повторен\p{L}*|повтор\p{L}*|разів|рази|раз|reps|rep)(?!\p{L})"""), "$1r")
             s = s.replace(Regex("""(\d)\s*(підход\p{L}*|підхід|серій|серії|серія|sets|set)(?!\p{L})"""), "$1s")
+            // "with weight", "weighted", "з вагою", "з обтяженням" only say the next numbers are weights.
+            s = s.replace(Regex("""(?<!\p{L})(?:with\s+)?(?:extra\s+|additional\s+)?(?:weights?|weighted)(?!\p{L})"""), " with ")
+            s = s.replace(Regex("""(?<!\p{L})(?:(?:з|із|зі)\s+)?(?:додатковою\s+|додатковим\s+)?(?:вагою|обтяженням)(?!\p{L})"""), " з ")
+            // "3 sets by 10": "by" after a set count is just a joining word; "3 by 10" means 3x10.
+            s = s.replace(Regex("""(\d+s)\s+by(?!\p{L})"""), "$1 ")
+            s = s.replace(Regex("""(\d(?:kg|r)?)\s*by\s*(?=\d)"""), "$1x")
             s = s.replace(Regex("""(\d(?:kg|r|s)?)\s*[xх×*]\s*(?=\d)"""), "$1x")
             return s
         }

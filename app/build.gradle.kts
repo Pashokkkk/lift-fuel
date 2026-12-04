@@ -85,6 +85,8 @@ dependencies {
 
     // Barcode scanner (Google Play services, no camera permission)
     implementation(libs.play.services.code.scanner)
+    // Daily reminders: runs survive app restarts and reboots.
+    implementation(libs.androidx.work.runtime)
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)

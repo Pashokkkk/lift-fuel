@@ -18,6 +18,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -57,13 +58,17 @@ enum class AppTab(@StringRes val label: Int, @DrawableRes val icon: Int) {
 
 /** Root: loader → login/registration → onboarding → the five tabs, decided by [AppViewModel]. */
 @Composable
-fun LiftFuelAppUi(viewModel: AppViewModel = viewModel(factory = AppViewModelProvider.Factory)) {
+fun LiftFuelAppUi(
+    openTab: AppTab? = null,
+    onTabOpened: () -> Unit = {},
+    viewModel: AppViewModel = viewModel(factory = AppViewModelProvider.Factory),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     when (val current = state) {
         AppState.Loading -> LoadingScreen()
         AppState.LoggedOut -> AuthRoute()
         is AppState.NeedsProfile -> OnboardingRoute(userId = current.userId, displayName = current.displayName)
-        is AppState.Ready -> MainTabs()
+        is AppState.Ready -> MainTabs(openTab, onTabOpened)
     }
 }
 
@@ -80,8 +85,15 @@ private fun LoadingScreen() {
  * Logging out removes this from the screen, so the next user starts on Today.
  */
 @Composable
-private fun MainTabs() {
+private fun MainTabs(openTab: AppTab?, onTabOpened: () -> Unit) {
     var tab by rememberSaveable { mutableStateOf(AppTab.TODAY) }
+    // A tapped reminder notification opens its tab (Today for meals, Workouts for workout days).
+    LaunchedEffect(openTab) {
+        if (openTab != null) {
+            tab = openTab
+            onTabOpened()
+        }
+    }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { message ->
@@ -102,7 +114,7 @@ private fun MainTabs() {
                 AppTab.WORKOUTS -> WorkoutsRoute(showMessage)
                 AppTab.STATS -> StatsRoute()
                 AppTab.PROFILE -> ProfileRoute(showMessage)
-                AppTab.MORE -> MoreRoute()
+                AppTab.MORE -> MoreRoute(showMessage)
             }
         }
     }

@@ -1,6 +1,7 @@
 package com.example.liftfuel.data.repository
 
 import com.example.liftfuel.data.local.LiftFuelDatabase
+import com.example.liftfuel.data.local.entity.Confidence
 import com.example.liftfuel.data.local.entity.EntrySource
 import com.example.liftfuel.data.local.entity.Food
 import com.example.liftfuel.data.local.entity.MealEntry
@@ -11,6 +12,9 @@ import com.example.liftfuel.data.local.model.Nutrition
 import com.example.liftfuel.data.remote.Barcodes
 import com.example.liftfuel.data.remote.OpenFoodFactsParser
 import com.example.liftfuel.data.remote.ProductSource
+import com.example.liftfuel.domain.food.FoodNames
+import androidx.room.withTransaction
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import java.time.Clock
@@ -41,7 +45,23 @@ class DiaryRepository(
     fun observeDailyTotals(userId: Long, from: LocalDate, to: LocalDate): Flow<List<DailyNutrition>> =
         db.mealEntryDao().observeDailyTotals(userId, from, to)
 
-    fun searchFoods(query: String, limit: Int = 40): Flow<List<Food>> = db.foodDao().search(query.trim(), limit)
+    /**
+     * Search by the stored (English) name or brand, plus built-in foods by their Ukrainian name and aliases,
+     * so "курка" finds chicken breast. In Ukrainian the Ukrainian matches come first.
+     */
+    fun searchFoods(query: String, limit: Int = 40): Flow<List<Food>> {
+        val trimmed = query.trim()
+        val byName = db.foodDao().search(trimmed, limit)
+        val builtInNames = FoodNames.search(trimmed, limit)
+        if (builtInNames.isEmpty()) return byName
+        return combine(byName, db.foodDao().observeByNames(builtInNames)) { sql, builtIn ->
+            val ordered = builtIn.sortedBy { builtInNames.indexOf(it.name) }
+            (if (preferUkrainian()) ordered + sql else sql + ordered).distinctBy { it.id }.take(limit)
+        }
+    }
+
+    /** The whole food table, for matching dictated meals (a few hundred rows at most). */
+    suspend fun allFoods(): List<Food> = db.foodDao().getAll()
 
     fun observeRecentFoods(userId: Long, limit: Int = 20): Flow<List<Food>> =
         db.foodDao().observeRecentForUser(userId, limit)
@@ -98,7 +118,55 @@ class DiaryRepository(
         )
     }
 
+    /**
+     * Several foods at once (a dictated meal); all or nothing. Catalog foods are logged like a search;
+     * dishes estimated by the AI are logged as estimates without a food row. Returns how many were added.
+     */
+    suspend fun addMealItems(
+        userId: Long,
+        items: List<MealItem>,
+        mealType: MealType,
+        date: LocalDate,
+        source: EntrySource,
+    ): Int {
+        db.withTransaction {
+            items.forEach { item ->
+                when (item) {
+                    is MealItem.Catalog -> addFood(userId, item.food, item.grams, mealType, date, source)
+                    is MealItem.Estimated -> db.mealEntryDao().insert(
+                        MealEntry(
+                            userId = userId,
+                            date = date,
+                            mealType = mealType,
+                            foodId = null,
+                            foodName = item.name,
+                            grams = item.grams,
+                            kcal = item.nutrition.kcal.round1(),
+                            proteinG = item.nutrition.proteinG.round1(),
+                            carbsG = item.nutrition.carbsG.round1(),
+                            fatG = item.nutrition.fatG.round1(),
+                            fiberG = item.nutrition.fiberG.round1(),
+                            source = source,
+                            isEstimate = true,
+                            confidence = Confidence.MEDIUM,
+                            loggedAt = clock.instant(),
+                        ),
+                    )
+                }
+            }
+        }
+        return items.size
+    }
+
     suspend fun deleteEntry(userId: Long, id: Long) = db.mealEntryDao().delete(userId, id)
 
     private fun Double.round1(): Double = (this * 10).roundToInt() / 10.0
+}
+
+/** One food of a dictated meal, ready to log. */
+sealed interface MealItem {
+    data class Catalog(val food: Food, val grams: Double) : MealItem
+
+    /** A dish the food table doesn't have; [nutrition] is for the whole portion. */
+    data class Estimated(val name: String, val grams: Double, val nutrition: Nutrition) : MealItem
 }

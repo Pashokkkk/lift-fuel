@@ -4,6 +4,8 @@
 
     <!-- Open Food Facts lookups for scanned barcodes. Everything else works offline. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Reminder notifications; asked at runtime on Android 13+ when a reminder is switched on. -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:name=".LiftFuelApp"

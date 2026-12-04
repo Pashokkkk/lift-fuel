@@ -208,10 +208,11 @@ private fun TypeStep(
         }
         Spacer(Modifier.height(12.dp))
         AmberButton(
-            text = stringResource(R.string.log_recognise),
+            text = stringResource(if (state.isRecognising) R.string.log_recognising else R.string.log_recognise),
             onClick = onRecognise,
             icon = R.drawable.ic_sparkle,
-            enabled = state.text.isNotBlank(),
+            enabled = state.text.isNotBlank() && !state.isRecognising,
+            badge = if (state.aiAvailable) stringResource(R.string.log_ai_badge) else null,
             modifier = Modifier.fillMaxWidth(),
         )
         Spacer(Modifier.height(16.dp))
@@ -230,6 +231,14 @@ private fun ReviewStep(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier) {
+        when (state.recognisedBy) {
+            RecognisedBy.AI -> R.string.log_by_ai
+            RecognisedBy.OFFLINE_AI_FAILED -> R.string.log_offline_ai_failed
+            RecognisedBy.OFFLINE, null -> null
+        }?.let { note ->
+            Text(stringResource(note), style = MaterialTheme.typography.bodySmall, color = TextSecondary)
+            Spacer(Modifier.height(10.dp))
+        }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             items(state.entries, key = { it.entry.key }) { ui ->
                 DraftCard(

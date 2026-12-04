@@ -149,6 +149,7 @@ class SessionRepositoryTest {
     private class FakeReminderDao : ReminderDao {
         val rows = mutableListOf<Reminder>()
         override fun observeAll(userId: Long): Flow<List<Reminder>> = MutableStateFlow(rows.filter { it.userId == userId })
+        override suspend fun get(id: Long): Reminder? = rows.firstOrNull { it.id == id }
         override suspend fun getEnabled(): List<Reminder> = rows.filter { it.enabled }
         override suspend fun insertAll(reminders: List<Reminder>): List<Long> {
             rows += reminders

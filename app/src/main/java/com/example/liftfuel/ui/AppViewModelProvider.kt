@@ -13,6 +13,7 @@ import com.example.liftfuel.ui.photo.PhotoMealViewModel
 import com.example.liftfuel.ui.profile.ProfileViewModel
 import com.example.liftfuel.ui.stats.StatsViewModel
 import com.example.liftfuel.ui.today.AddFoodViewModel
+import com.example.liftfuel.ui.today.LogFoodViewModel
 import com.example.liftfuel.ui.today.TodayViewModel
 import com.example.liftfuel.ui.workouts.LogWorkoutViewModel
 import com.example.liftfuel.ui.workouts.WorkoutsViewModel
@@ -53,11 +54,15 @@ object AppViewModelProvider {
         }
         initializer {
             val c = liftFuelApp().container
+            LogFoodViewModel(c.sessionRepository, c.diaryRepository, c.clock, c.foodAi)
+        }
+        initializer {
+            val c = liftFuelApp().container
             WorkoutsViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock)
         }
         initializer {
             val c = liftFuelApp().container
-            LogWorkoutViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock)
+            LogWorkoutViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock, c.workoutAi)
         }
         initializer {
             val c = liftFuelApp().container
@@ -69,7 +74,7 @@ object AppViewModelProvider {
         }
         initializer {
             val c = liftFuelApp().container
-            MoreViewModel(c.sessionRepository, c.appDataRepository)
+            MoreViewModel(c.sessionRepository, c.appDataRepository, c.reminderRepository)
         }
     }
 }

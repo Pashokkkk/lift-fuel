@@ -13,6 +13,9 @@ interface ReminderDao {
     @Query("SELECT * FROM reminders WHERE userId = :userId ORDER BY type ASC, timeOfDay ASC")
     fun observeAll(userId: Long): Flow<List<Reminder>>
 
+    @Query("SELECT * FROM reminders WHERE id = :id")
+    suspend fun get(id: Long): Reminder?
+
     /** Every enabled reminder on this phone (the notification scheduler serves all users). */
     @Query("SELECT * FROM reminders WHERE enabled = 1")
     suspend fun getEnabled(): List<Reminder>

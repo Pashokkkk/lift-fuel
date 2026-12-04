@@ -13,8 +13,15 @@ import com.example.liftfuel.data.repository.ProfileRepository
 import com.example.liftfuel.data.repository.RecommendationRepository
 import com.example.liftfuel.data.repository.WorkoutRepository
 import com.example.liftfuel.data.photo.AndroidPhotoStore
+import com.example.liftfuel.data.remote.GeminiClient
+import com.example.liftfuel.data.remote.GeminiFoodParser
+import com.example.liftfuel.domain.food.FoodAiParser
 import com.example.liftfuel.data.remote.GeminiMealPhotoAnalyzer
+import com.example.liftfuel.data.remote.GeminiWorkoutParser
+import com.example.liftfuel.domain.workout.WorkoutAiParser
 import com.example.liftfuel.data.repository.PhotoRepository
+import com.example.liftfuel.data.repository.ReminderRepository
+import com.example.liftfuel.data.reminder.WorkManagerReminderScheduler
 import com.example.liftfuel.domain.photo.FakeMealPhotoAnalyzer
 import com.example.liftfuel.data.remote.OpenFoodFactsClient
 import com.example.liftfuel.data.seed.DatabaseSeeder
@@ -83,6 +90,42 @@ class AppContainer(context: Context) {
         log = { message, error -> Log.w("LiftFuel", message, error) },
         clock = clock,
     )
+    /**
+     * Workout notes in any style go to Gemini first when GEMINI_API_KEY is set (fast Flash-Lite model);
+     * without a key, or when the AI can't answer, the offline parser recognises them.
+     */
+    val workoutAi: WorkoutAiParser? = if (BuildConfig.GEMINI_API_KEY.isNotBlank()) {
+        GeminiWorkoutParser(
+            GeminiClient(
+                apiKey = BuildConfig.GEMINI_API_KEY,
+                model = GeminiWorkoutParser.MODELS.first(),
+                fallbackModels = GeminiWorkoutParser.MODELS.drop(1),
+                readTimeoutMs = GeminiWorkoutParser.READ_TIMEOUT_MS,
+            ),
+        )
+    } else {
+        null
+    }
+    /** Meal notes with any wording go to Gemini too (same fast model); estimated dishes are marked as estimates. */
+    val foodAi: FoodAiParser? = if (BuildConfig.GEMINI_API_KEY.isNotBlank()) {
+        GeminiFoodParser(
+            client = GeminiClient(
+                apiKey = BuildConfig.GEMINI_API_KEY,
+                model = GeminiWorkoutParser.MODELS.first(),
+                fallbackModels = GeminiWorkoutParser.MODELS.drop(1),
+                readTimeoutMs = GeminiFoodParser.READ_TIMEOUT_MS,
+            ),
+            language = { context.getString(R.string.content_language) },
+        )
+    } else {
+        null
+    }
     val recommendationRepository = RecommendationRepository(database, profileRepository, AndroidTipTexts(context), clock)
     val appDataRepository = AppDataRepository(database)
+    val reminderRepository = ReminderRepository(
+        db = database,
+        scheduler = WorkManagerReminderScheduler(context),
+        currentUserId = { sessionRepository.currentUserId.value },
+        clock = clock,
+    )
 }

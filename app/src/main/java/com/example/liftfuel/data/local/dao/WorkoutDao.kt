@@ -68,6 +68,10 @@ abstract class WorkoutDao {
     @Query("SELECT * FROM workout_sessions WHERE userId = :userId AND date = :date ORDER BY startedAt DESC LIMIT 1")
     abstract suspend fun getLatestSessionOn(userId: Long, date: LocalDate): WorkoutSession?
 
+    /** The most recent workout before [date], for the "Last time: …" line of the workout reminder. */
+    @Query("SELECT * FROM workout_sessions WHERE userId = :userId AND date < :date ORDER BY date DESC, startedAt DESC LIMIT 1")
+    abstract suspend fun getLastSessionBefore(userId: Long, date: LocalDate): WorkoutSession?
+
     @Query("UPDATE workout_sessions SET finishedAt = :finishedAt WHERE id = :sessionId AND userId = :userId")
     abstract suspend fun setFinishedAt(userId: Long, sessionId: Long, finishedAt: Instant)
 

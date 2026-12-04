@@ -145,4 +145,30 @@ class WorkoutTextParserTest {
         assertTrue(single("присід 900 на 5").sets.isEmpty())
         assertTrue(single("присід 80 на 500").sets.isEmpty())
     }
+
+    @Test
+    fun listOfWeightsWithListOfReps() {
+        // The phrase from the 4.12 test on the emulator.
+        val pullUps = single("pull ups with weight 3 sets by 15,20,25 kg 10,8,6 reps")
+        assertEquals("Pull-up", pullUps.exercise?.name)
+        assertEquals(sets(15 to 10, 20 to 8, 25 to 6), pullUps.sets)
+        assertFalse(pullUps.weightMissing)
+
+        // Speech recognition often leaves out the commas.
+        assertEquals(sets(15 to 10, 20 to 8, 25 to 6), single("pull ups with weight 3 sets by 15 20 25 kg 10 8 6 reps").sets)
+        assertEquals(sets(15 to 10, 20 to 8, 25 to 6), single("підтягування з вагою 3 підходи 15, 20, 25 кг на 10, 8, 6 повторів").sets)
+        assertEquals(sets(15 to 10, 20 to 8, 25 to 6), single("Підтягування з обтяженням 15, 20, 25 на 10, 8, 6").sets)
+        assertEquals(sets(60 to 10, 70 to 8, 80 to 6), single("жим лежачи 10, 8, 6 повторів з 60, 70, 80 кг").sets)
+        // One weight for all reps, or one reps value for all weights.
+        assertEquals(sets(60 to 10, 60 to 8, 60 to 6), single("жим лежачи 60 кг 10, 8, 6").sets)
+        assertEquals(sets(60 to 10, 70 to 10, 80 to 10), single("bench 60, 70, 80 kg for 10").sets)
+    }
+
+    @Test
+    fun withWeightAndByDoNotBreakOtherPhrases() {
+        assertEquals(sets(15 to 10, 15 to 10, 15 to 10), single("pull ups with weight 15 kg 3 by 10").sets)
+        assertEquals(sets(20 to 8, 20 to 8, 20 to 8), single("weighted pull-ups 3 sets of 8 at 20").sets)
+        assertEquals(sets(0 to 10, 0 to 10, 0 to 10), single("pull-ups 3 sets by 10 reps").sets)
+        assertEquals(sets(80 to 5, 80 to 5, 80 to 4), single("присід 80 на 5, 5, 4").sets)
+    }
 }

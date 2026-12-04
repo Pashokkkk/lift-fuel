@@ -1,6 +1,9 @@
 package com.example.liftfuel.ui.today
 
+import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -48,6 +51,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import java.util.Locale
 import com.example.liftfuel.R
 import com.example.liftfuel.data.local.entity.PhotoStatus
 import com.example.liftfuel.ui.photo.PhotoMealSheet
@@ -56,6 +60,7 @@ import com.example.liftfuel.ui.photo.WaitingPhotoUi
 import com.example.liftfuel.ui.photo.cameraOutputUri
 import com.example.liftfuel.data.local.entity.MealEntry
 import com.example.liftfuel.ui.AppViewModelProvider
+import com.example.liftfuel.ui.components.foodLabel
 import com.example.liftfuel.ui.components.AmberButton
 import com.example.liftfuel.ui.components.CalorieRing
 import com.example.liftfuel.ui.components.GhostButton
@@ -90,6 +95,7 @@ fun TodayRoute(
     viewModel: TodayViewModel = viewModel(factory = AppViewModelProvider.Factory),
     addFoodViewModel: AddFoodViewModel = viewModel(factory = AppViewModelProvider.Factory),
     photoViewModel: PhotoMealViewModel = viewModel(factory = AppViewModelProvider.Factory),
+    logFoodViewModel: LogFoodViewModel = viewModel(factory = AppViewModelProvider.Factory),
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val addFoodState by addFoodViewModel.uiState.collectAsStateWithLifecycle()
@@ -98,15 +104,46 @@ fun TodayRoute(
     var showPhoto by rememberSaveable { mutableStateOf(false) }
     var showAddFood by rememberSaveable { mutableStateOf(false) }
     var showTips by rememberSaveable { mutableStateOf(false) }
+    val logFoodState by logFoodViewModel.uiState.collectAsStateWithLifecycle()
+    var showLogFood by rememberSaveable { mutableStateOf(false) }
 
     val openAddFood = {
         addFoodViewModel.reset()
         showAddFood = true
     }
-    val voiceSoon = stringResource(R.string.soon_voice)
-
     // Google code scanner: Play services shows the camera screen, the app only gets the number.
     val context = LocalContext.current
+
+    // Food by voice: the phone's speech recognition gives text, which the offline parser turns into foods.
+    val foodVoicePrompt = stringResource(R.string.food_voice_prompt)
+    val foodVoiceUnavailable = stringResource(R.string.food_voice_unavailable)
+    val foodVoiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (result.resultCode == Activity.RESULT_OK && !spoken.isNullOrBlank()) {
+            if (showLogFood) {
+                logFoodViewModel.appendDictation(spoken)
+            } else {
+                logFoodViewModel.start(state.date, dictated = spoken)
+                showLogFood = true
+            }
+        }
+    }
+    val dictateFood: () -> Unit = {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault().toLanguageTag())
+            .putExtra(RecognizerIntent.EXTRA_PROMPT, foodVoicePrompt)
+        try {
+            foodVoiceLauncher.launch(intent)
+        } catch (e: ActivityNotFoundException) {
+            // No voice input on this phone: the same sheet works by typing.
+            showMessage(foodVoiceUnavailable)
+            if (!showLogFood) {
+                logFoodViewModel.start(state.date)
+                showLogFood = true
+            }
+        }
+    }
 
     // Meal photo: the camera app writes into our FileProvider file; the photo picker needs no permission.
     var cameraUri by rememberSaveable { mutableStateOf<String?>(null) }
@@ -148,7 +185,7 @@ fun TodayRoute(
             photoViewModel.startNew(state.date)
             showPhoto = true
         },
-        onVoice = { showMessage(voiceSoon) },
+        onVoice = dictateFood,
         onBarcode = {
             openAddFood()
             startScan()
@@ -161,6 +198,25 @@ fun TodayRoute(
             showPhoto = true
         },
     )
+
+    if (showLogFood) {
+        LogFoodSheet(
+            state = logFoodState,
+            onTextChange = logFoodViewModel::onTextChange,
+            onDictate = dictateFood,
+            onAskAi = logFoodViewModel::askAi,
+            onMealTypeChange = logFoodViewModel::setMealType,
+            onSetGrams = logFoodViewModel::setGrams,
+            onRemove = logFoodViewModel::remove,
+            onSave = {
+                logFoodViewModel.save { count ->
+                    showLogFood = false
+                    showMessage(context.getString(R.string.food_voice_saved, count))
+                }
+            },
+            onDismiss = { showLogFood = false },
+        )
+    }
 
     if (showPhoto) {
         val savedMessage = stringResource(R.string.photo_saved)
@@ -463,7 +519,7 @@ private fun MealGroupCard(group: MealGroupUi, onDeleteEntry: (Long) -> Unit) {
 private fun MealEntryRow(entry: MealEntry, onDelete: () -> Unit) {
     Row(Modifier.fillMaxWidth().padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
-            Text(entry.foodName, style = MaterialTheme.typography.bodyLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(foodLabel(entry.foodName), style = MaterialTheme.typography.bodyLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
                 text = stringResource(
                     R.string.today_entry_details,

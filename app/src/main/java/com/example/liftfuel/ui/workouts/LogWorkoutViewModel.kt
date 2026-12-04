@@ -8,9 +8,14 @@ import com.example.liftfuel.data.repository.LoggedExercise
 import com.example.liftfuel.data.repository.RecommendationRepository
 import com.example.liftfuel.data.repository.WorkoutRepository
 import com.example.liftfuel.domain.workout.ExerciseMatcher
+import com.example.liftfuel.domain.workout.ParsedEntry
 import com.example.liftfuel.domain.workout.ParsedSet
+import com.example.liftfuel.domain.workout.WorkoutAiParser
 import com.example.liftfuel.domain.workout.WorkoutTextParser
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -20,18 +25,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.time.Clock
 import java.time.LocalDate
 
 /**
  * "Log workout" sheet: type or dictate what you did → check the recognised cards → save.
- * Recognition runs on the phone (see [WorkoutTextParser]), so it works offline.
+ * With a Gemini key the text goes to the AI first ([ai]), so any writing style works; without a key,
+ * offline, or when the AI doesn't answer in time, the phone's own [WorkoutTextParser] recognises it.
  */
 class LogWorkoutViewModel(
     private val session: SessionRepository,
     private val workouts: WorkoutRepository,
     private val recommendations: RecommendationRepository,
     private val clock: Clock,
+    private val ai: WorkoutAiParser? = null,
 ) : ViewModel() {
 
     private val step = MutableStateFlow(LogStep.TYPE)
@@ -42,6 +50,9 @@ class LogWorkoutViewModel(
     private val drafts = MutableStateFlow<List<DraftEntry>>(emptyList())
     private val lastTimes = MutableStateFlow<Map<Long, List<ParsedSet>>>(emptyMap())
     private val isSaving = MutableStateFlow(false)
+    private val isRecognising = MutableStateFlow(false)
+    private val recognisedBy = MutableStateFlow<RecognisedBy?>(null)
+    private var recognising: Job? = null
     private var nextKey = 0
 
     private val exercises: StateFlow<List<Exercise>> =
@@ -62,8 +73,12 @@ class LogWorkoutViewModel(
         Form(step, date, text, nothing, drafts)
     }
 
-    val uiState: StateFlow<LogWorkoutUiState> = combine(form, lastTimes, history, appendTo, combine(exercises, isSaving) { e, s -> e to s }) {
-            form, lastTimes, history, appendTo, (exercises, saving) ->
+    private val status = combine(exercises, isSaving, isRecognising, recognisedBy) { exercises, saving, recognising, by ->
+        Status(exercises, saving, recognising, by)
+    }
+
+    val uiState: StateFlow<LogWorkoutUiState> = combine(form, lastTimes, history, appendTo, status) {
+            form, lastTimes, history, appendTo, status ->
         buildLogWorkoutUiState(
             step = form.step,
             date = form.date,
@@ -74,10 +89,20 @@ class LogWorkoutViewModel(
             lastTimes = lastTimes,
             history = history,
             appendTo = appendTo,
-            exercises = exercises,
-            isSaving = saving,
+            exercises = status.exercises,
+            isSaving = status.isSaving,
+            isRecognising = status.isRecognising,
+            recognisedBy = status.recognisedBy,
+            aiAvailable = ai != null,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LogWorkoutUiState(date = LocalDate.now(clock)))
+
+    private data class Status(
+        val exercises: List<Exercise>,
+        val isSaving: Boolean,
+        val isRecognising: Boolean,
+        val recognisedBy: RecognisedBy?,
+    )
 
     private data class Form(
         val step: LogStep,
@@ -100,6 +125,9 @@ class LogWorkoutViewModel(
         nothingRecognised.value = false
         drafts.value = emptyList()
         lastTimes.value = emptyMap()
+        recognising?.cancel()
+        isRecognising.value = false
+        recognisedBy.value = null
         if (!dictated.isNullOrBlank()) recognise()
     }
 
@@ -111,13 +139,48 @@ class LogWorkoutViewModel(
     /** Example chips: add a line to the text. */
     fun addLine(line: String) = onTextChange(if (text.value.isBlank()) line else text.value.trimEnd() + "\n" + line)
 
+    /** AI first when there is a key (a second or two), the offline parser otherwise or as the fallback. */
     fun recognise() {
-        val entries = parserFor(exercises.value).parse(text.value)
-            .filter { it.exercise != null || it.sets.isNotEmpty() }
+        val note = text.value
+        if (note.isBlank() || isRecognising.value) return
+        val ai = ai
+        if (ai == null) {
+            show(recogniseOffline(note), RecognisedBy.OFFLINE)
+            return
+        }
+        recognising = viewModelScope.launch {
+            isRecognising.value = true
+            // A separate job, so the timeout doesn't have to wait for a slow network read to finish.
+            val request = viewModelScope.async { ai.parse(note, exercises.value) }
+            val byAi = try {
+                withTimeoutOrNull(AI_TIMEOUT_MS) { request.await() }
+                    ?.filter { it.exercise != null || it.sets.isNotEmpty() }
+            } catch (e: CancellationException) {
+                request.cancel()
+                throw e
+            } catch (e: Exception) {
+                null // no internet, quota, bad answer: the offline parser takes over
+            } finally {
+                isRecognising.value = false
+            }
+            if (request.isActive) request.cancel()
+            if (!byAi.isNullOrEmpty()) {
+                show(byAi, RecognisedBy.AI)
+            } else {
+                show(recogniseOffline(note), if (byAi == null) RecognisedBy.OFFLINE_AI_FAILED else RecognisedBy.OFFLINE)
+            }
+        }
+    }
+
+    private fun recogniseOffline(note: String): List<ParsedEntry> =
+        parserFor(exercises.value).parse(note).filter { it.exercise != null || it.sets.isNotEmpty() }
+
+    private fun show(entries: List<ParsedEntry>, by: RecognisedBy) {
         if (entries.isEmpty()) {
             nothingRecognised.value = true
             return
         }
+        recognisedBy.value = by
         drafts.value = entries.map { DraftEntry(nextKey++, it.words, it.exercise, it.sets) }
         step.value = LogStep.REVIEW
         entries.mapNotNull { it.exercise?.id }.forEach(::loadLastTime)
@@ -193,5 +256,8 @@ class LogWorkoutViewModel(
 
     private companion object {
         const val MAX_TEXT = 2_000
+
+        /** Longer than this and the offline parser answers instead; nobody wants to wait at the gym. */
+        const val AI_TIMEOUT_MS = 12_000L
     }
 }

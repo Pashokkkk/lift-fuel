@@ -43,6 +43,7 @@ import com.example.liftfuel.data.local.entity.Food
 import com.example.liftfuel.data.local.entity.FoodSource
 import com.example.liftfuel.data.local.entity.MealType
 import com.example.liftfuel.data.local.entity.Recommendation
+import com.example.liftfuel.ui.components.foodLabel
 import com.example.liftfuel.ui.components.AmberButton
 import com.example.liftfuel.ui.components.ChoicePill
 import com.example.liftfuel.ui.components.GhostButton
@@ -168,7 +169,7 @@ private fun FoodSearch(
                         .clickable { onSelect(food) }
                         .padding(vertical = 12.dp),
                 ) {
-                    Text(food.name, style = MaterialTheme.typography.bodyLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(foodLabel(food.name), style = MaterialTheme.typography.bodyLarge, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     Text(
                         stringResource(
                             R.string.add_food_per_100g,
@@ -245,7 +246,7 @@ private fun PortionForm(
             color = Amber,
             modifier = Modifier.clickable(onClick = onBack).padding(vertical = 6.dp),
         )
-        Text(food.name, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+        Text(foodLabel(food.name), style = MaterialTheme.typography.titleMedium, color = TextPrimary)
         val brand = food.brand
         if (brand != null) {
             Text(brand, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
