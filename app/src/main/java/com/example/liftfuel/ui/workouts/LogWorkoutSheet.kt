@@ -52,6 +52,7 @@ import com.example.liftfuel.ui.components.AmberButton
 import com.example.liftfuel.ui.components.ChoicePill
 import com.example.liftfuel.ui.components.GhostButton
 import com.example.liftfuel.ui.components.LfCard
+import com.example.liftfuel.ui.components.cardioLabel
 import com.example.liftfuel.ui.components.dayMonth
 import com.example.liftfuel.ui.components.exerciseLabel
 import com.example.liftfuel.ui.components.lfFieldColors
@@ -88,11 +89,13 @@ fun LogWorkoutSheet(
     onAddSet: (key: Int) -> Unit,
     onUpdateSet: (key: Int, index: Int, weightKg: Double, reps: Int) -> Unit,
     onRemoveSet: (key: Int, index: Int) -> Unit,
+    onUpdateCardio: (key: Int, minutes: Double, km: Double?) -> Unit,
     onSave: (newWorkoutName: String) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var pickingFor by remember { mutableStateOf<Int?>(null) }
     var editing by remember { mutableStateOf<SetRef?>(null) }
+    var editingCardio by remember { mutableStateOf<Int?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -122,6 +125,7 @@ fun LogWorkoutSheet(
                         onRemoveEntry = onRemoveEntry,
                         onAddSet = onAddSet,
                         onEditSet = { key, index -> editing = SetRef(key, index) },
+                        onEditCardio = { editingCardio = it },
                         onBackToText = onBackToText,
                         onSave = { onSave(newName) },
                         modifier = Modifier.weight(1f),
@@ -140,6 +144,26 @@ fun LogWorkoutSheet(
                 pickingFor = null
             },
             onDismiss = { pickingFor = null },
+        )
+    }
+
+    val cardioKey = editingCardio
+    val cardioDraft = cardioKey?.let { k -> state.entries.firstOrNull { it.entry.key == k }?.entry }
+    if (cardioKey != null && cardioDraft != null) {
+        val bout = cardioDraft.sets.firstOrNull()
+        CardioEditDialog(
+            title = cardioDraft.exercise?.let { exerciseLabel(it.name) } ?: cardioDraft.words,
+            initialMinutes = bout?.durationMin,
+            initialKm = bout?.distanceKm,
+            onDismiss = { editingCardio = null },
+            onSave = { minutes, km ->
+                onUpdateCardio(cardioKey, minutes, km)
+                editingCardio = null
+            },
+            onDelete = {
+                onRemoveEntry(cardioKey)
+                editingCardio = null
+            },
         )
     }
 
@@ -176,6 +200,7 @@ private fun TypeStep(
         stringResource(R.string.log_example_1),
         stringResource(R.string.log_example_2),
         stringResource(R.string.log_example_3),
+        stringResource(R.string.log_example_4),
     )
     Column(modifier) {
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) {
@@ -226,6 +251,7 @@ private fun ReviewStep(
     onRemoveEntry: (key: Int) -> Unit,
     onAddSet: (key: Int) -> Unit,
     onEditSet: (key: Int, index: Int) -> Unit,
+    onEditCardio: (key: Int) -> Unit,
     onBackToText: () -> Unit,
     onSave: () -> Unit,
     modifier: Modifier = Modifier,
@@ -247,6 +273,7 @@ private fun ReviewStep(
                     onRemove = { onRemoveEntry(ui.entry.key) },
                     onAddSet = { onAddSet(ui.entry.key) },
                     onEditSet = { index -> onEditSet(ui.entry.key, index) },
+                    onEditCardio = { onEditCardio(ui.entry.key) },
                 )
             }
         }
@@ -259,7 +286,7 @@ private fun ReviewStep(
                 modifier = Modifier.weight(1f),
             )
             AmberButton(
-                text = quantityString(R.plurals.log_save_sets, state.setCount),
+                text = if (state.cardioCount > 0) stringResource(R.string.log_save_workout) else quantityString(R.plurals.log_save_sets, state.setCount),
                 onClick = onSave,
                 enabled = state.canSave,
                 modifier = Modifier.weight(1.3f),
@@ -276,6 +303,7 @@ private fun DraftCard(
     onRemove: () -> Unit,
     onAddSet: () -> Unit,
     onEditSet: (index: Int) -> Unit,
+    onEditCardio: () -> Unit,
 ) {
     val entry = ui.entry
     val exercise = entry.exercise
@@ -316,6 +344,10 @@ private fun DraftCard(
         }
         Spacer(Modifier.height(8.dp))
         HorizontalDivider(color = Outline)
+        if (entry.isCardio) {
+            CardioRow(entry, onEditCardio)
+            return@LfCard
+        }
         if (entry.sets.isEmpty()) {
             Text(
                 stringResource(R.string.log_no_sets),
@@ -361,5 +393,31 @@ private fun DraftCard(
             Spacer(Modifier.width(6.dp))
             Text(stringResource(R.string.log_add_set), style = MaterialTheme.typography.titleSmall, color = Amber)
         }
+    }
+}
+
+/** Cardio is one row, "40 min · 6 km"; tapping it edits the time and distance. */
+@Composable
+private fun CardioRow(entry: DraftEntry, onEdit: () -> Unit) {
+    val bout = entry.sets.firstOrNull()
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onEdit)
+            .padding(vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(painterResource(R.drawable.ic_timer), contentDescription = null, tint = TextSecondary, modifier = Modifier.size(20.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(
+            cardioLabel(bout?.durationMin, bout?.distanceKm),
+            style = MaterialTheme.typography.titleSmall,
+            color = if (entry.needsTime) Danger else TextPrimary,
+            modifier = Modifier.weight(1f),
+        )
+        Icon(painterResource(R.drawable.ic_edit), contentDescription = null, tint = TextSecondary, modifier = Modifier.size(18.dp))
+    }
+    if (entry.needsTime) {
+        Text(stringResource(R.string.cardio_needs_time), style = MaterialTheme.typography.bodySmall, color = Danger)
     }
 }

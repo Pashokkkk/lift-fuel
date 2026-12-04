@@ -12,6 +12,7 @@ import com.example.liftfuel.data.local.entity.WorkoutSession
 import com.example.liftfuel.data.local.entity.WorkoutSet
 import com.example.liftfuel.data.local.entity.dailyCalorieTarget
 import com.example.liftfuel.data.local.entity.isBodyweight
+import com.example.liftfuel.data.local.entity.isCardio
 import com.example.liftfuel.data.local.model.DailyNutrition
 import com.example.liftfuel.data.local.model.SessionWithSets
 import com.example.liftfuel.domain.workout.ParsedSet
@@ -231,7 +232,7 @@ object RecommendationEngine {
     private fun weightTips(inputs: TipInputs, latest: Map<Long, LatestSets>): List<TipDraft.IncreaseWeight> =
         latest.values.mapNotNull { entry ->
             val sets = entry.sets
-            if (sets.size < 2) return@mapNotNull null
+            if (entry.exercise.isCardio || sets.size < 2) return@mapNotNull null
             val weight = sets.first().weightKg
             if (sets.any { it.weightKg != weight }) return@mapNotNull null
             if (weight <= 0.0 && !entry.exercise.isBodyweight) return@mapNotNull null

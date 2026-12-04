@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.liftfuel.data.auth.SessionRepository
 import com.example.liftfuel.data.local.entity.Exercise
+import com.example.liftfuel.data.local.entity.isCardio
 import com.example.liftfuel.data.repository.LoggedExercise
 import com.example.liftfuel.data.repository.RecommendationRepository
 import com.example.liftfuel.data.repository.WorkoutRepository
@@ -190,8 +191,12 @@ class LogWorkoutViewModel(
         step.value = LogStep.TYPE
     }
 
+    /** Switching between cardio and a strength exercise drops the numbers that don't fit the new one. */
     fun chooseExercise(key: Int, exercise: Exercise) {
-        updateDraft(key) { it.copy(exercise = exercise) }
+        updateDraft(key) { draft ->
+            val keepsNumbers = draft.sets.isEmpty() || draft.sets.all { it.isCardio } == exercise.isCardio
+            draft.copy(exercise = exercise, sets = if (keepsNumbers) draft.sets else emptyList())
+        }
         loadLastTime(exercise.id)
     }
 
@@ -200,9 +205,14 @@ class LogWorkoutViewModel(
         if (drafts.value.isEmpty()) step.value = LogStep.TYPE
     }
 
-    /** "+ Set": repeats the last set, or starts with 10 reps. */
+    /** "+ Set": repeats the last set, or starts with 10 reps. Cardio has one bout, edited with [updateCardio]. */
     fun addSet(key: Int) = updateDraft(key) { draft ->
-        draft.copy(sets = draft.sets + (draft.sets.lastOrNull() ?: ParsedSet(weightKg = 0.0, reps = 10)))
+        if (draft.isCardio) draft else draft.copy(sets = draft.sets + (draft.sets.lastOrNull() ?: ParsedSet(weightKg = 0.0, reps = 10)))
+    }
+
+    /** Cardio time and distance; null [distanceKm] = not given. */
+    fun updateCardio(key: Int, durationMin: Double, distanceKm: Double?) = updateDraft(key) { draft ->
+        draft.copy(sets = listOf(ParsedSet.cardio(durationMin, distanceKm)))
     }
 
     fun updateSet(key: Int, index: Int, weightKg: Double, reps: Int) = updateDraft(key) { draft ->
@@ -213,7 +223,7 @@ class LogWorkoutViewModel(
         draft.copy(sets = draft.sets.filterIndexed { i, _ -> i != index })
     }
 
-    /** [newSessionName] is the localized name for a new workout (e.g. "Legs"). */
+    /** [newSessionName] is the localized name for a new workout (e.g. "Legs"). [onSaved] gets strength sets only. */
     fun save(newSessionName: String, onSaved: (exercises: Int, sets: Int) -> Unit) {
         val state = uiState.value
         val userId = session.currentUserId.value ?: return
@@ -225,7 +235,7 @@ class LogWorkoutViewModel(
             isSaving.value = true
             try {
                 workouts.logWorkout(userId, state.date, logged, newSessionName, targetSessionId.value)
-                onSaved(logged.size, logged.sumOf { it.sets.size })
+                onSaved(logged.size, state.setCount)
                 // A good session may earn an "add weight" tip right away.
                 runCatching { recommendations.refresh(userId) }
                 text.value = ""
@@ -244,7 +254,7 @@ class LogWorkoutViewModel(
         val userId = session.currentUserId.value ?: return
         if (exerciseId in lastTimes.value) return
         viewModelScope.launch {
-            val sets = workouts.lastSets(userId, exerciseId).map { ParsedSet(it.weightKg, it.reps) }
+            val sets = workouts.lastSets(userId, exerciseId).map { ParsedSet(it.weightKg, it.reps, it.durationMin, it.distanceKm) }
             lastTimes.update { it + (exerciseId to sets) }
         }
     }

@@ -36,6 +36,7 @@ import com.example.liftfuel.ui.common.sanitizeInt
 import com.example.liftfuel.ui.components.LfTextField
 import com.example.liftfuel.ui.components.exerciseLabel
 import com.example.liftfuel.ui.components.formatKg
+import com.example.liftfuel.ui.components.formatNumber
 import com.example.liftfuel.ui.theme.Amber
 import com.example.liftfuel.ui.theme.Danger
 import com.example.liftfuel.ui.theme.Outline
@@ -105,6 +106,81 @@ fun SetEditDialog(
                 }
                 TextButton(onClick = onDelete) {
                     Text(stringResource(R.string.set_delete), color = Danger)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = submit) { Text(stringResource(R.string.action_save), color = Amber) }
+        },
+        dismissButton = {
+            TextButton(onClick = onDismiss) { Text(stringResource(R.string.action_cancel), color = TextPrimary) }
+        },
+    )
+}
+
+/** Cardio: minutes (required) and distance (optional), or delete the bout. */
+@Composable
+fun CardioEditDialog(
+    title: String,
+    initialMinutes: Double?,
+    initialKm: Double?,
+    onDismiss: () -> Unit,
+    onSave: (minutes: Double, km: Double?) -> Unit,
+    onDelete: () -> Unit,
+) {
+    var minutesText by rememberSaveable { mutableStateOf(initialMinutes?.let { formatNumber(it, 1) }.orEmpty()) }
+    var kmText by rememberSaveable { mutableStateOf(initialKm?.let { formatNumber(it) }.orEmpty()) }
+    var showError by rememberSaveable { mutableStateOf(false) }
+
+    val minutes = parseDecimal(minutesText)
+    val km = if (kmText.isBlank()) null else parseDecimal(kmText)
+    val valid = minutes != null && minutes > 0.0 && minutes <= WorkoutTextParser.MAX_CARDIO_MINUTES &&
+        (kmText.isBlank() || (km != null && km > 0.0 && km <= WorkoutTextParser.MAX_DISTANCE_KM))
+    val submit: () -> Unit = {
+        if (valid) {
+            onSave(minutes!!, km)
+        } else {
+            showError = true
+        }
+    }
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = Surface,
+        title = { Text(title, color = TextPrimary) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    LfTextField(
+                        value = minutesText,
+                        onValueChange = {
+                            minutesText = sanitizeDecimal(it)
+                            showError = false
+                        },
+                        label = stringResource(R.string.cardio_time),
+                        suffix = stringResource(R.string.unit_min),
+                        keyboardType = KeyboardType.Decimal,
+                        modifier = Modifier.weight(1f),
+                    )
+                    LfTextField(
+                        value = kmText,
+                        onValueChange = {
+                            kmText = sanitizeDecimal(it)
+                            showError = false
+                        },
+                        label = stringResource(R.string.cardio_distance),
+                        suffix = stringResource(R.string.unit_km),
+                        keyboardType = KeyboardType.Decimal,
+                        imeAction = ImeAction.Done,
+                        onDone = submit,
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                if (showError && !valid) {
+                    Text(stringResource(R.string.cardio_error), style = MaterialTheme.typography.bodySmall, color = Danger)
+                }
+                TextButton(onClick = onDelete) {
+                    Text(stringResource(R.string.cardio_delete), color = Danger)
                 }
             }
         },

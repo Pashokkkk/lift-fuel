@@ -5,6 +5,8 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 import com.example.liftfuel.data.local.dao.ExerciseDao
 import com.example.liftfuel.data.local.dao.FavoriteMealDao
 import com.example.liftfuel.data.local.dao.FoodDao
@@ -55,8 +57,8 @@ import com.example.liftfuel.data.local.entity.WorkoutTemplate
         Reminder::class,
     ],
     // v2: meal_entries.fiberG. v3: users + userId in every user-owned table.
-    // Pre-release, so the destructive fallback below re-seeds.
-    version = 3,
+    // v4: workout_sets.durationMin and distanceKm for cardio (a real migration keeps the data).
+    version = 4,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -79,10 +81,18 @@ abstract class LiftFuelDatabase : RoomDatabase() {
     companion object {
         const val NAME = "lift_fuel.db"
 
+        /** Cardio: two nullable columns, so every logged workout stays. New cardio exercises are added by the seeder. */
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN durationMin REAL")
+                db.execSQL("ALTER TABLE workout_sets ADD COLUMN distanceKm REAL")
+            }
+        }
+
         fun build(context: Context): LiftFuelDatabase =
             Room.databaseBuilder(context.applicationContext, LiftFuelDatabase::class.java, NAME)
-                // During development a schema change simply wipes and re-seeds the database.
-                // Replace with real Migrations once the app has users with data to keep.
+                .addMigrations(MIGRATION_3_4)
+                // Older development versions (1–2) have no migration: they are wiped and re-seeded.
                 .fallbackToDestructiveMigration(dropAllTables = true)
                 .build()
     }

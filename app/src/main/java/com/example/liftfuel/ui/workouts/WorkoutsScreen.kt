@@ -4,6 +4,8 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.speech.RecognizerIntent
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -58,6 +60,7 @@ import com.example.liftfuel.ui.components.LfCard
 import com.example.liftfuel.ui.components.ScreenTitle
 import com.example.liftfuel.ui.components.SquareIconButton
 import com.example.liftfuel.ui.components.exerciseLabel
+import com.example.liftfuel.ui.components.cardioLabel
 import com.example.liftfuel.ui.components.setLabel
 import com.example.liftfuel.ui.components.formatInt
 import com.example.liftfuel.ui.components.quantityString
@@ -149,19 +152,40 @@ fun WorkoutsRoute(
             onAddSet = logViewModel::addSet,
             onUpdateSet = logViewModel::updateSet,
             onRemoveSet = logViewModel::removeSet,
+            onUpdateCardio = logViewModel::updateCardio,
             onSave = { newName ->
                 val savedDate = logState.date
+                val withCardio = logState.cardioCount > 0
                 logViewModel.save(newName) { _, sets ->
                     logSheetOpen = false
                     viewModel.showDay(savedDate)
-                    showMessage(resources.getQuantityString(R.plurals.log_saved, sets, sets))
+                    showMessage(
+                        if (withCardio) resources.getString(R.string.log_saved_workout) else resources.getQuantityString(R.plurals.log_saved, sets, sets),
+                    )
                 }
             },
             onDismiss = { logSheetOpen = false },
         )
     }
 
-    editedSet?.let { edited ->
+    editedSet?.takeIf { it.set.isCardio }?.let { edited ->
+        CardioEditDialog(
+            title = edited.exerciseName,
+            initialMinutes = edited.set.durationMin,
+            initialKm = edited.set.distanceKm,
+            onDismiss = { editedSet = null },
+            onSave = { minutes, km ->
+                viewModel.updateCardio(edited.set.id, minutes, km)
+                editedSet = null
+            },
+            onDelete = {
+                viewModel.deleteSet(edited.set.id)
+                editedSet = null
+            },
+        )
+    }
+
+    editedSet?.takeIf { !it.set.isCardio }?.let { edited ->
         SetEditDialog(
             title = edited.exerciseName,
             initialWeightKg = edited.set.weightKg,
@@ -238,9 +262,13 @@ fun WorkoutsScreen(
         }
         if (state.weekSessionCount > 0) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     InfoChip(state.weekSessionCount.toString(), quantityString(R.plurals.workouts_label, state.weekSessionCount))
                     InfoChip(formatInt(state.weekVolumeKg), stringResource(R.string.workouts_volume_label))
+                    if (state.weekCardioMinutes > 0.0) {
+                        InfoChip(formatInt(state.weekCardioMinutes), stringResource(R.string.workouts_cardio_min_label))
+                    }
+                    state.weekKcalBurned?.let { InfoChip("≈ $it", stringResource(R.string.workouts_kcal_burned_label)) }
                 }
             }
         }
@@ -358,12 +386,23 @@ private fun SessionCard(
             }
         }
         Spacer(Modifier.height(16.dp))
-        Text(
-            stringResource(R.string.workouts_total_volume, formatInt(session.volumeKg)),
-            style = MaterialTheme.typography.bodyLarge,
-            color = TextSecondary,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
+        // A cardio-only or bodyweight-only workout has no volume to show.
+        if (session.volumeKg > 0.0) {
+            Text(
+                stringResource(R.string.workouts_total_volume, formatInt(session.volumeKg)),
+                style = MaterialTheme.typography.bodyLarge,
+                color = TextSecondary,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
+        session.kcalBurned?.let { kcal ->
+            Text(
+                stringResource(R.string.workouts_kcal_burned, kcal),
+                style = MaterialTheme.typography.bodyMedium,
+                color = Amber,
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            )
+        }
         Text(
             stringResource(R.string.workouts_tap_set),
             style = MaterialTheme.typography.bodySmall,
@@ -411,7 +450,7 @@ private fun ExerciseBlock(block: ExerciseBlockUi, name: String, onSetClick: (Set
                 Spacer(Modifier.width(14.dp))
                 Text(
                     // Only bodyweight exercises are saved at 0 kg.
-                    setLabel(set.weightKg, set.reps, bodyweight = true),
+                    if (set.isCardio) cardioLabel(set.durationMin, set.distanceKm) else setLabel(set.weightKg, set.reps, bodyweight = true),
                     style = MaterialTheme.typography.titleSmall,
                     color = if (set.isWarmup) TextSecondary else TextPrimary,
                     modifier = Modifier.weight(1f),

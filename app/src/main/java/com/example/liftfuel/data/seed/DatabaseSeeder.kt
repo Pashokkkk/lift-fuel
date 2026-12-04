@@ -24,7 +24,12 @@ class DatabaseSeeder(
 
     suspend fun seedIfEmpty(includeDemoData: Boolean) {
         db.withTransaction {
-            if (db.foodDao().count() == 0) seedCatalog() else addNewBuiltInFoods()
+            if (db.foodDao().count() == 0) {
+                seedCatalog()
+            } else {
+                addNewBuiltInFoods()
+                addNewBuiltInExercises()
+            }
             if (includeDemoData && db.userDao().findByLogin(DEMO_LOGIN) == null) seedDemoAccount()
         }
     }
@@ -34,6 +39,13 @@ class DatabaseSeeder(
         val existing = db.foodDao().getAll().map { it.name }.toSet()
         val missing = FoodSeed.foods(createdAt = clock.instant()).filter { it.name !in existing }
         if (missing.isNotEmpty()) db.foodDao().insertAll(missing)
+    }
+
+    /** The same for exercises (cardio came in database version 4). */
+    private suspend fun addNewBuiltInExercises() {
+        val existing = db.exerciseDao().getAll().map { it.name.lowercase() }.toSet()
+        val missing = ExerciseSeed.exercises().filter { it.name.lowercase() !in existing }
+        if (missing.isNotEmpty()) db.exerciseDao().insertAll(missing)
     }
 
     private suspend fun seedCatalog() {

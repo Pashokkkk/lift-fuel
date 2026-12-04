@@ -10,8 +10,9 @@ recommendations that always explain *why* they are shown. All data is stored loc
   every user sees only their own meals, workouts, weigh-ins, tips and reminders
 - ✅ **Onboarding**: after sign-up — sex, age, height, weight, activity, goal → daily targets calculated live
 - ✅ **Data layer**: Room database (16 tables, 13 DAOs), every user table linked to `users` with `ON DELETE CASCADE`,
-  type converters, calorie/macro/fibre targets (Mifflin-St Jeor)
-- ✅ **Mock data**: 159 foods, 48 exercises, 7 workout templates; debug builds also get a demo account with 5 weeks of history
+  type converters, calorie/macro/fibre targets (Mifflin-St Jeor); schema v4 adds cardio columns with a real
+  migration (3 → 4), so logged data is kept
+- ✅ **Mock data**: 159 foods, 48 strength exercises + 8 kinds of cardio, 7 workout templates; debug builds also get a demo account with 5 weeks of history
 - ✅ **UI (MVVM)**: five tabs — Today, Training, Stats, Profile, More — each with its own ViewModel and `StateFlow` UI state
   - Today: calorie ring, macro + fibre bars, meals by type, add food (search, portion, meal), tips that explain *why*;
     **barcode**: scan with the camera (Google code scanner, no camera permission) or type the digits → local foods first,
@@ -24,8 +25,16 @@ recommendations that always explain *why* they are shown. All data is stored loc
     recognised into cards you can check (last time, new record), fix and save; tap any saved set to edit or delete it.
     With a Gemini key the note goes to the AI first (Flash-Lite, any writing style, answers must use the app's exercise
     names); offline, without a key or after 12 s the built-in parser recognises it, e.g.
-    "pull ups with weight 3 sets by 15, 20, 25 kg 10, 8, 6 reps"
-  - Stats: 7 / 14 / 31 days — averages, calories vs target, macros, fibre, weight with 7-day average
+    "pull ups with weight 3 sets by 15, 20, 25 kg 10, 8, 6 reps".
+    **Cardio** (running, walking, stationary bike, elliptical, rowing machine, stair climber, jump rope, swimming) is
+    logged as time and an optional distance: "40 minutes running", "біг 5 км за 30 хв", "run 3 miles 30 min",
+    "гребля 2000 м 9:30"; it shows as one row "40 min · 5 km" that you tap to edit
+  - Stats: 7 / 14 / 31 days — averages, calories vs target, macros, fibre, weight with 7-day average, and workouts:
+    count, sets, tonnes lifted, cardio minutes and km, and **estimated calories burned** (2024 Compendium of Physical
+    Activities: 3.5 MET, 5 MET for heavy sets, × body weight × time; ≈ 2.5 min per set for workouts logged afterwards;
+    cardio uses each activity's own MET, running and walking by speed when the distance is given). Each workout card
+    and the week summary show the estimate too; it is information only, because the daily target already includes
+    the activity level
   - Profile: daily targets (recalculate from latest weight), body parameters, log today's weight, log out
   - More: reminders (on/off, time and days, "Send a test now"), what is stored for you, delete account
 - ✅ **Tips engine** (`domain/recommendation/RecommendationEngine`): three rules on the user's own data, each tip says *why*:
@@ -45,10 +54,11 @@ recommendations that always explain *why* they are shown. All data is stored loc
   ("котлета по-київськи") estimated and saved as estimates; the offline result is used when the AI can't answer
 - ✅ **Ukrainian food names**: all 159 built-in foods (incl. гречка, борщ, вареники, сирники, кефір, сметана) are shown
   and found in Ukrainian ("кур" → chicken breast); stored names stay English, so data is the same in both languages
-- ✅ **Unit tests**: 125 tests (seed data, converters, calculator, screen state builders, personal records,
+- ✅ **Unit tests**: 140 tests (seed data, converters, calculator, screen state builders, personal records,
   password hashing, login/registration, onboarding validation, workout phrase parsing, tip rules,
   Open Food Facts parsing, Gemini request/response and model fallback, photo review state, reminder rules,
-  dictated meals and Ukrainian food search, AI workout recognition against a local fake Gemini server)
+  dictated meals and Ukrainian food search, AI workout recognition against a local fake Gemini server,
+  calories burned and workout stats, cardio parsing and MET by speed)
 - ✅ **Languages**: English (default) and Ukrainian
 
 ## Tech stack
@@ -68,7 +78,8 @@ app/src/main/java/com/example/liftfuel/
 ├── data/seed/      built-in catalog + demo history generator
 ├── data/repository/ repositories — the only way ViewModels reach the database
 ├── domain/         business logic (NutritionCalculator, TrendCalculator,
-│                   workout/: WorkoutTextParser, ExerciseMatcher, Ukrainian exercise names;
+│                   workout/: WorkoutTextParser, ExerciseMatcher, Ukrainian exercise names,
+│                            WorkoutCalories + CardioActivities (MET values);
 │                   recommendation/: RecommendationEngine, TipTexts;
 │                   photo/: MealPhotoAnalyzer interface + offline demo analyzer;
 │                   reminder/: ReminderPlanner — when a reminder is due and what it says;

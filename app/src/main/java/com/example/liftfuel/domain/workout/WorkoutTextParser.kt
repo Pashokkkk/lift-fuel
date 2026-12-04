@@ -2,8 +2,21 @@ package com.example.liftfuel.domain.workout
 
 import com.example.liftfuel.data.local.entity.Equipment
 import com.example.liftfuel.data.local.entity.Exercise
+import com.example.liftfuel.data.local.entity.isCardio
 
-data class ParsedSet(val weightKg: Double, val reps: Int)
+/** A strength set (weight × reps), or for cardio one bout: [durationMin] and maybe [distanceKm], weight and reps 0. */
+data class ParsedSet(
+    val weightKg: Double,
+    val reps: Int,
+    val durationMin: Double? = null,
+    val distanceKm: Double? = null,
+) {
+    val isCardio: Boolean get() = durationMin != null || distanceKm != null
+
+    companion object {
+        fun cardio(durationMin: Double?, distanceKm: Double?) = ParsedSet(0.0, 0, durationMin, distanceKm)
+    }
+}
 
 /** One exercise from the text with the sets found for it. */
 data class ParsedEntry(
@@ -28,6 +41,8 @@ data class ParsedEntry(
  * - `pull ups with weight 3 sets by 15, 20, 25 kg 10, 8, 6 reps`, `15, 20, 25 кг на 10, 8, 6` —
  *   a list of weights and a list of reps, paired in order (one weight or one reps value applies to all)
  * - `62,5` and `62.5` both work; `кг`, `kg`, `повторів`, `reps`, `підходи`, `sets` are optional.
+ * - cardio: `40 minutes running`, `біг 5 км за 30 хв`, `run 3 miles 30 min`, `велотренажер 20`, `гребля 2000 м 9:30`, `ходьба 1 година` —
+ *   minutes (a bare number is minutes) and an optional distance, in one bout.
  */
 class WorkoutTextParser(private val matcher: ExerciseMatcher) {
 
@@ -38,8 +53,8 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
 
     // ---- Tokens ----
 
-    /** What a number was marked with: "80кг", "5 повторів", "3 підходи". */
-    private enum class Mark { KG, REPS, SETS }
+    /** What a number was marked with: "80кг", "5 повторів", "3 підходи", "30 хв", "5 км". */
+    private enum class Mark { KG, REPS, SETS, MIN, KM }
 
     /** How the exercise is loaded; decides what an unmarked "5x5" means. */
     private enum class Load { BODYWEIGHT, BARBELL, OTHER }
@@ -57,6 +72,8 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
         val words = mutableListOf<String>()
         val numeric = mutableListOf<Tok>()
         val hasNumbers: Boolean get() = numeric.any { it is Nums }
+        val hasTimeOrDistance: Boolean
+            get() = numeric.any { tok -> tok is Nums && tok.values.any { it.unit == Mark.MIN || it.unit == Mark.KM } }
     }
 
     private fun parseChunk(chunk: String): List<ParsedEntry> {
@@ -81,10 +98,16 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
             if (entry.words.isEmpty() && !entry.hasNumbers) continue
             val exercise = matcher.match(entry.words)
             val words = entry.words.joinToString(" ")
-            // Stray words after the last numbers ("… з паузою") are not a new exercise.
-            if (!entry.hasNumbers && exercise == null && result.isNotEmpty()) {
+            // Stray words after the last numbers ("… з паузою", "біг 30 хв incline") are not a new exercise.
+            val afterCardio = result.lastOrNull()?.exercise?.isCardio == true && entry.words.all(::isCardioNote)
+            if (!entry.hasNumbers && (exercise == null || afterCardio) && result.isNotEmpty()) {
                 val previous = result.removeAt(result.lastIndex)
                 result += previous.copy(words = (previous.words + " " + words).trim())
+                continue
+            }
+            // Cardio, or numbers in minutes / km with words the catalog doesn't know ("плавання в морі 30 хв").
+            if (exercise?.isCardio == true || (exercise == null && entry.hasTimeOrDistance)) {
+                result += ParsedEntry(words, exercise, interpretCardio(entry.numeric))
                 continue
             }
             val load = when (exercise?.equipment) {
@@ -97,6 +120,9 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
         }
         return result
     }
+
+    /** "incline", "інтервали", "легким темпом": how the cardio went, not another exercise. */
+    private fun isCardioNote(word: String): Boolean = CARDIO_NOTES.any { word.startsWith(it) }
 
     private fun tokenize(chunk: String): List<Tok> =
         TOKEN.findAll(chunk).mapNotNull { match ->
@@ -115,13 +141,54 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
         }.toList()
 
     private fun parseNum(text: String): Num {
-        val unit = when {
-            text.endsWith("kg") -> Mark.KG
-            text.endsWith("r") -> Mark.REPS
-            text.endsWith("s") -> Mark.SETS
-            else -> null
+        val number = NUMBER_PART.find(text)!!.value
+        val value = number.toDouble()
+        return when (text.removePrefix(number)) {
+            "kg" -> Num(value, Mark.KG)
+            "r" -> Num(value, Mark.REPS)
+            "s" -> Num(value, Mark.SETS)
+            "min" -> Num(value, Mark.MIN)
+            "h" -> Num(value * 60, Mark.MIN)
+            "km" -> Num(value, Mark.KM)
+            // "2000 м" is metres; "30 м" is more likely minutes than 30 metres of cardio.
+            "mt" -> if (value >= MIN_METRES) Num(value / 1000, Mark.KM) else Num(value, Mark.MIN)
+            else -> Num(value, null)
         }
-        return Num(text.trimEnd('k', 'g', 'r', 's').toDouble(), unit)
+    }
+
+    // ---- Cardio ----
+
+    /**
+     * One bout: minutes and distance from marked numbers ("30 хв", "1 год", "5 км", "2000 м"); a bare number is
+     * minutes, a second one kilometres. Several bouts of the same exercise in one line add up.
+     */
+    private fun interpretCardio(tokens: List<Tok>): List<ParsedSet> {
+        var minutes: Double? = null
+        var km: Double? = null
+        val plain = mutableListOf<Double>()
+        // "3x10 хв" (intervals) is 30 minutes.
+        val numbers = tokens.filterIsInstance<Nums>().flatMap { nums ->
+            val marked = nums.values.filter { it.unit == Mark.MIN || it.unit == Mark.KM }
+            if (nums.values.size == 2 && marked.size == 1) {
+                val count = nums.values.first { it !== marked[0] }.asCount ?: 1
+                listOf(marked[0].copy(value = marked[0].value * count.coerceAtMost(MAX_SETS)))
+            } else {
+                nums.values
+            }
+        }
+        for (n in numbers) {
+            when (n.unit) {
+                Mark.MIN -> minutes = (minutes ?: 0.0) + n.value
+                Mark.KM -> km = (km ?: 0.0) + n.value
+                null -> plain += n.value
+                else -> Unit
+            }
+        }
+        if (minutes == null && plain.isNotEmpty()) minutes = plain.removeAt(0)
+        if (km == null && plain.isNotEmpty()) km = plain.removeAt(0)
+        val time = minutes?.takeIf { it > 0.0 && it <= MAX_CARDIO_MINUTES }
+        val distance = km?.takeIf { it > 0.0 && it <= MAX_DISTANCE_KM }
+        return if (time == null && distance == null) emptyList() else listOf(ParsedSet.cardio(time, distance))
     }
 
     // ---- Meaning of the numbers ----
@@ -167,6 +234,7 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
                 is Nums -> {
                     if (token.values.size != 1) return null // "80x5" style
                     val n = token.values[0]
+                    if (n.unit == Mark.MIN || n.unit == Mark.KM) return null
                     if (n.unit == Mark.SETS) {
                         open = null
                         lastKeyword = null
@@ -266,11 +334,16 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
                 Kw.SEP, is Word -> {}
                 is Nums -> {
                     val v = token.values
+                    if (v.size > 1 && v.any { it.unit == Mark.MIN || it.unit == Mark.KM }) {
+                        i++
+                        continue
+                    }
                     when (v.size) {
                         1 -> when (v[0].unit) {
                             Mark.KG -> weight = v[0].value
                             Mark.REPS -> reps = v[0].asCount
                             Mark.SETS -> setCount = v[0].asCount
+                            Mark.MIN, Mark.KM -> Unit // time or distance on a strength exercise: not a set
                             null -> plain += v[0]
                         }
                         2 -> {
@@ -356,6 +429,18 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
         const val MAX_REPS = 100
         const val MAX_WEIGHT_KG = 500.0
         const val MAX_SETS = 20
+        const val MAX_CARDIO_MINUTES = 600.0
+        const val MAX_DISTANCE_KM = 300.0
+
+        private val CARDIO_NOTES = listOf(
+            "incline", "uphill", "interval", "easy", "slow", "fast", "pace", "steady",
+            "нахил", "похил", "гор", "інтервал", "легк", "повільн", "швидк", "темп", "спокійн",
+        )
+
+        private const val KM_PER_MILE = 1.609344
+
+        /** "2000 м" and more is metres, less is minutes. */
+        private const val MIN_METRES = 100.0
 
         /** A lone number up to this is read as reps ("присід 5"), above it as a weight. */
         private const val LONE_NUMBER_MAX_REPS = 30
@@ -368,10 +453,12 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
         private val IGNORED_WORDS = setOf(
             "кг", "kg", "x", "х", "раз", "рази", "разів", "повтори", "повторів", "повторень", "reps", "rep",
             "підходи", "підходів", "підхід", "sets", "set", "в", "у", "до", "для", "the", "a", "робочих", "робочі",
-            "by", "each", "кожен", "кожний",
+            "by", "each", "кожен", "кожний", "in", "за", "протягом", "впродовж", "within", "about", "близько", "приблизно",
         )
 
-        private val TOKEN = Regex("""\d+(?:\.\d+)?(?:kg|r|s)?(?:x\d+(?:\.\d+)?(?:kg|r|s)?)*|\p{L}+|[,+@]""")
+        private const val UNIT = "(?:kg|km|min|mt|h|r|s)"
+        private val TOKEN = Regex("""\d+(?:\.\d+)?$UNIT?(?:x\d+(?:\.\d+)?$UNIT?)*|\p{L}+|[,+@]""")
+        private val NUMBER_PART = Regex("""^\d+(?:\.\d+)?""")
 
         /** Lower-case, one spelling for units, "x" between numbers and "." as the decimal point. */
         fun normalize(text: String): String {
@@ -383,6 +470,22 @@ class WorkoutTextParser(private val matcher: ExerciseMatcher) {
             s = s.replace(Regex("""(\d)\s*(кілограм\p{L}*|кіло|кг|kgs|kg)(?!\p{L})"""), "$1kg")
             s = s.replace(Regex("""(\d)\s*(повторен\p{L}*|повтор\p{L}*|разів|рази|раз|reps|rep)(?!\p{L})"""), "$1r")
             s = s.replace(Regex("""(\d)\s*(підход\p{L}*|підхід|серій|серії|серія|sets|set)(?!\p{L})"""), "$1s")
+            // Cardio: "25:30" (min:sec) and "1:05:00" (h:min:sec) are minutes, then time and distance units.
+            s = s.replace(Regex("""(?<![\d:])(\d{1,2}):(\d{2})(?::(\d{2}))?(?![\d:])""")) { m ->
+                val (a, b, c) = m.destructured
+                val minutes = if (c.isEmpty()) a.toInt() + b.toInt() / 60.0 else a.toInt() * 60 + b.toInt() + c.toInt() / 60.0
+                (Math.round(minutes * 10) / 10.0).toString().removeSuffix(".0") + "min"
+            }
+            s = s.replace(Regex("""(?<!\p{L})(?:пів\s*години|півгодини|half\s+an\s+hour)(?!\p{L})"""), " 30min ")
+            s = s.replace(Regex("""(\d)\s*(хвилин\p{L}*|хвилина|хвилини|хв|minutes|minute|mins|min)(?!\p{L})"""), "$1min")
+            s = s.replace(Regex("""(\d)\s*(годин\p{L}*|година|години|год|hours|hour|hrs|hr|h)(?!\p{L})"""), "$1h")
+            s = s.replace(Regex("""(?<!\p{L})(?:годину|an\s+hour|one\s+hour)(?!\p{L})"""), " 1h ")
+            // Miles become kilometres: "3 miles" → "4.83km".
+            s = s.replace(Regex("""(\d+(?:\.\d+)?)\s*(miles|mile|mi|миль|милі|миля)(?!\p{L})""")) { m ->
+                (Math.round(m.groupValues[1].toDouble() * KM_PER_MILE * 100) / 100.0).toString().removeSuffix(".0") + "km"
+            }
+            s = s.replace(Regex("""(\d)\s*(кілометр\p{L}*|км|kilometers|kilometres|kilometer|kilometre|km|k)(?!\p{L})"""), "$1km")
+            s = s.replace(Regex("""(\d)\s*(метр\p{L}*|м|meters|metres|meter|metre|m)(?!\p{L})"""), "$1mt")
             // "with weight", "weighted", "з вагою", "з обтяженням" only say the next numbers are weights.
             s = s.replace(Regex("""(?<!\p{L})(?:with\s+)?(?:extra\s+|additional\s+)?(?:weights?|weighted)(?!\p{L})"""), " with ")
             s = s.replace(Regex("""(?<!\p{L})(?:(?:з|із|зі)\s+)?(?:додатковою\s+|додатковим\s+)?(?:вагою|обтяженням)(?!\p{L})"""), " з ")

@@ -11,6 +11,7 @@ import com.example.liftfuel.data.local.entity.Exercise
 import com.example.liftfuel.data.local.entity.MuscleGroup
 import com.example.liftfuel.data.local.entity.MuscleGroup.BACK
 import com.example.liftfuel.data.local.entity.MuscleGroup.BICEPS
+import com.example.liftfuel.data.local.entity.MuscleGroup.CARDIO
 import com.example.liftfuel.data.local.entity.MuscleGroup.CALVES
 import com.example.liftfuel.data.local.entity.MuscleGroup.CHEST
 import com.example.liftfuel.data.local.entity.MuscleGroup.CORE
@@ -21,7 +22,7 @@ import com.example.liftfuel.data.local.entity.MuscleGroup.QUADS
 import com.example.liftfuel.data.local.entity.MuscleGroup.SHOULDERS
 import com.example.liftfuel.data.local.entity.MuscleGroup.TRICEPS
 
-/** Built-in exercise library (48 common gym exercises). */
+/** Built-in exercise library: 48 common gym exercises and 8 kinds of cardio. */
 object ExerciseSeed {
 
     fun exercises(): List<Exercise> {
@@ -113,6 +114,16 @@ object ExerciseSeed {
 
             // ---- Full body ----
             ex("Kettlebell swing", FULL_BODY, KETTLEBELL, true, 4.0, "Hinge, snap the hips, let the bell float to chest height.", GLUTES, HAMSTRINGS),
+
+            // ---- Cardio (logged as minutes and kilometres; MET values in CardioActivities) ----
+            ex("Running", CARDIO, BODYWEIGHT, false, 0.0, "Easy pace: you should still be able to talk in short sentences.", QUADS, CALVES),
+            ex("Walking", CARDIO, BODYWEIGHT, false, 0.0, "Brisk pace, or add an incline on the treadmill."),
+            ex("Stationary bike", CARDIO, MACHINE, false, 0.0, "Saddle at hip height, knee slightly bent at the bottom.", QUADS),
+            ex("Elliptical", CARDIO, MACHINE, false, 0.0, "Stand tall, push and pull the handles."),
+            ex("Rowing machine", CARDIO, MACHINE, false, 0.0, "Legs, then body, then arms; reverse on the way back.", BACK),
+            ex("Stair climber", CARDIO, MACHINE, false, 0.0, "Light hands on the rails, don't lean on them."),
+            ex("Jump rope", CARDIO, BODYWEIGHT, false, 0.0, "Small jumps on the balls of your feet, turn the rope with your wrists.", CALVES),
+            ex("Swimming", CARDIO, BODYWEIGHT, false, 0.0, "Steady breathing, rest at the wall when you need to."),
         )
     }
 }

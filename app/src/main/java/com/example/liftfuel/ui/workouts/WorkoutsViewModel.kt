@@ -1,5 +1,7 @@
 package com.example.liftfuel.ui.workouts
 
+import kotlinx.coroutines.flow.flowOf
+import com.example.liftfuel.data.repository.ProfileRepository
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.liftfuel.data.auth.SessionRepository
@@ -25,6 +27,8 @@ class WorkoutsViewModel(
     private val workouts: WorkoutRepository,
     private val recommendations: RecommendationRepository,
     private val clock: Clock,
+    /** For the latest weigh-in, which the calories-burned estimate needs. */
+    private val profiles: ProfileRepository? = null,
 ) : ViewModel() {
 
     private val weekStart = MutableStateFlow(mondayOf(LocalDate.now(clock)))
@@ -39,8 +43,9 @@ class WorkoutsViewModel(
             selectedDate,
             weekStart.flatMapLatest { workouts.observeSessionsBetween(userId, it, it.plusDays(6)) },
             workouts.observeWorkingSetHistory(userId),
-        ) { start, selected, sessions, history ->
-            buildWorkoutsUiState(start, LocalDate.now(clock), selected, sessions, history)
+            profiles?.observeLatestWeight(userId) ?: flowOf(null),
+        ) { start, selected, sessions, history, weight ->
+            buildWorkoutsUiState(start, LocalDate.now(clock), selected, sessions, history, weight?.weightKg)
         }
     }.stateIn(
         scope = viewModelScope,
@@ -73,6 +78,11 @@ class WorkoutsViewModel(
             workouts.updateSet(userId, setId, weightKg, reps)
             refreshTips(userId)
         }
+    }
+
+    fun updateCardio(setId: Long, durationMin: Double, distanceKm: Double?) {
+        val userId = session.currentUserId.value ?: return
+        viewModelScope.launch { workouts.updateCardio(userId, setId, durationMin, distanceKm) }
     }
 
     /** Deleting the last set of a workout deletes the workout. */

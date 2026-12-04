@@ -33,6 +33,9 @@ import com.example.liftfuel.ui.components.SegmentedTabs
 import com.example.liftfuel.ui.components.StackedBarChart
 import com.example.liftfuel.ui.components.StatTile
 import com.example.liftfuel.ui.components.WeightChart
+import com.example.liftfuel.ui.components.cardioLabel
+import com.example.liftfuel.ui.components.formatKg
+import kotlin.math.roundToInt
 import com.example.liftfuel.ui.components.formatInt
 import com.example.liftfuel.ui.components.formatSignedKg
 import com.example.liftfuel.ui.components.quantityString
@@ -108,6 +111,7 @@ fun StatsScreen(
                 ChartLabels(dayLabels)
             }
         }
+        item { TrainingCard(state, dayLabels) }
         item {
             ChartCard(
                 title = stringResource(R.string.stats_weight),
@@ -131,6 +135,47 @@ fun StatsScreen(
                 }
             }
         }
+    }
+}
+
+/** Workouts in the period and the calories they burned (an estimate, see WorkoutCalories). */
+@Composable
+private fun TrainingCard(state: StatsUiState, dayLabels: List<String>) {
+    val perWorkout = state.burnedPerWorkoutKcal
+    ChartCard(
+        title = stringResource(R.string.stats_training),
+        trailing = if (perWorkout != null) { { TargetText(stringResource(R.string.stats_kcal_per_workout, perWorkout)) } } else null,
+    ) {
+        if (state.workoutCount == 0) {
+            ChartHint(stringResource(R.string.stats_no_workouts))
+            return@ChartCard
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            StatTile(state.workoutCount.toString(), quantityString(R.plurals.workouts_label, state.workoutCount), Modifier.weight(1f))
+            StatTile(state.workoutSets.toString(), stringResource(R.string.stats_sets), Modifier.weight(1f))
+            StatTile(formatKg((state.workoutVolumeKg / 100.0).roundToInt() / 10.0), stringResource(R.string.stats_volume_t), Modifier.weight(1f))
+            StatTile("≈ " + state.burnedTotalKcal, stringResource(R.string.unit_kcal), Modifier.weight(1f), Amber)
+        }
+        if (state.cardioMinutes > 0.0) {
+            Spacer(Modifier.height(10.dp))
+            Text(
+                stringResource(R.string.stats_cardio, cardioLabel(state.cardioMinutes, state.cardioKm.takeIf { it > 0.0 })),
+                style = MaterialTheme.typography.bodyMedium,
+                color = TextSecondary,
+            )
+        }
+        if (state.burnedTotalKcal > 0) {
+            Spacer(Modifier.height(16.dp))
+            BarChart(values = state.burnedKcal, color = Amber)
+            Spacer(Modifier.height(8.dp))
+            ChartLabels(dayLabels)
+        }
+        Spacer(Modifier.height(12.dp))
+        Text(
+            stringResource(if (state.workoutsWithoutEstimate > 0) R.string.stats_burned_need_weight else R.string.stats_burned_note),
+            style = MaterialTheme.typography.bodySmall,
+            color = TextSecondary,
+        )
     }
 }
 

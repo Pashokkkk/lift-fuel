@@ -1,7 +1,9 @@
 package com.example.liftfuel.ui.workouts
 
+import com.example.liftfuel.data.local.entity.isCardio
 import com.example.liftfuel.data.local.model.SessionWithSets
 import com.example.liftfuel.data.local.model.SetHistoryPoint
+import com.example.liftfuel.domain.workout.caloriesBurned
 import java.time.Duration
 import java.time.LocalDate
 
@@ -15,6 +17,10 @@ data class SetUi(
     val isWarmup: Boolean,
     /** The heaviest working set, when it beats every earlier session. */
     val isRecord: Boolean,
+    /** Cardio bout: minutes and maybe km instead of weight × reps. */
+    val durationMin: Double? = null,
+    val distanceKm: Double? = null,
+    val isCardio: Boolean = false,
 )
 
 data class ExerciseBlockUi(
@@ -30,6 +36,10 @@ data class SessionUi(
     val durationMinutes: Long?,
     val exercises: List<ExerciseBlockUi>,
     val volumeKg: Double,
+    /** About how many calories the workout burned; null without a weigh-in (see WorkoutCalories). */
+    val kcalBurned: Int? = null,
+    /** Minutes of cardio in this workout. */
+    val cardioMinutes: Double = 0.0,
 )
 
 data class WeekDayUi(
@@ -46,6 +56,9 @@ data class WorkoutsUiState(
     val selectedDate: LocalDate? = null,
     val weekSessionCount: Int = 0,
     val weekVolumeKg: Double = 0.0,
+    /** Estimated calories burned in this week's workouts; null without a weigh-in. */
+    val weekKcalBurned: Int? = null,
+    val weekCardioMinutes: Double = 0.0,
     val selectedSessions: List<SessionUi> = emptyList(),
 ) {
     val weekEnd: LocalDate get() = weekStart.plusDays(6)
@@ -57,8 +70,9 @@ fun buildWorkoutsUiState(
     selectedDate: LocalDate?,
     sessions: List<SessionWithSets>,
     history: List<SetHistoryPoint>,
+    bodyWeightKg: Double? = null,
 ): WorkoutsUiState {
-    val sessionUis = sessions.map { it.toUi(history) }
+    val sessionUis = sessions.map { it.toUi(history, bodyWeightKg) }
     return WorkoutsUiState(
         isLoading = false,
         weekStart = weekStart,
@@ -70,6 +84,8 @@ fun buildWorkoutsUiState(
         selectedDate = selectedDate,
         weekSessionCount = sessions.size,
         weekVolumeKg = sessionUis.sumOf { it.volumeKg },
+        weekKcalBurned = sessionUis.mapNotNull { it.kcalBurned }.takeIf { it.isNotEmpty() }?.sum(),
+        weekCardioMinutes = sessionUis.sumOf { it.cardioMinutes },
         selectedSessions = sessions.zip(sessionUis)
             .filter { (session, _) -> session.session.date == selectedDate }
             .map { (_, ui) -> ui },
@@ -81,7 +97,7 @@ fun buildWorkoutsUiState(
  * an exercise has a record when its heaviest working set beats every earlier session
  * (the first time an exercise is logged also counts).
  */
-fun SessionWithSets.toUi(history: List<SetHistoryPoint>): SessionUi {
+fun SessionWithSets.toUi(history: List<SetHistoryPoint>, bodyWeightKg: Double? = null): SessionUi {
     val bestBefore: Map<Long, Double> = history
         .filter { it.startedAt < session.startedAt }
         .groupBy { it.exerciseId }
@@ -99,18 +115,32 @@ fun SessionWithSets.toUi(history: List<SetHistoryPoint>): SessionUi {
                 exerciseId = exercise.id,
                 name = exercise.name,
                 sets = ordered.mapIndexed { index, set ->
-                    SetUi(set.id, index + 1, set.weightKg, set.reps, set.isWarmup, isRecord = set.id == recordSetId)
+                    SetUi(
+                        id = set.id,
+                        number = index + 1,
+                        weightKg = set.weightKg,
+                        reps = set.reps,
+                        isWarmup = set.isWarmup,
+                        isRecord = set.id == recordSetId,
+                        durationMin = set.durationMin,
+                        distanceKm = set.distanceKm,
+                        isCardio = exercise.isCardio,
+                    )
                 },
                 hasRecord = isRecord,
             )
         }
 
+    // Logged afterwards in one go → no real duration to show.
+    val duration = session.finishedAt?.let { Duration.between(session.startedAt, it).toMinutes() }?.takeIf { it > 0 }
+    val working = sets.filterNot { it.workoutSet.isWarmup }
     return SessionUi(
         id = session.id,
         name = session.name,
-        // Logged afterwards in one go → no real duration to show.
-        durationMinutes = session.finishedAt?.let { Duration.between(session.startedAt, it).toMinutes() }?.takeIf { it > 0 },
+        durationMinutes = duration,
         exercises = blocks,
-        volumeKg = sets.map { it.workoutSet }.filterNot { it.isWarmup }.sumOf { it.weightKg * it.reps },
+        volumeKg = working.sumOf { it.workoutSet.weightKg * it.workoutSet.reps },
+        kcalBurned = caloriesBurned(bodyWeightKg)?.kcal,
+        cardioMinutes = working.filter { it.exercise.isCardio }.sumOf { it.workoutSet.durationMin ?: 0.0 },
     )
 }

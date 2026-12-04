@@ -116,8 +116,24 @@ fun workoutKindLabel(kind: WorkoutKind): String = stringResource(
         WorkoutKind.LEGS -> R.string.workout_kind_legs
         WorkoutKind.UPPER -> R.string.workout_kind_upper
         WorkoutKind.FULL_BODY -> R.string.workout_kind_full_body
+        WorkoutKind.CARDIO -> R.string.workout_kind_cardio
     },
 )
+
+/** 52.5 → "52.5", 2.25 → "2.25", 40.0 → "40" (decimal comma in Ukrainian); at most [decimals] decimals. */
+fun formatNumber(value: Double, decimals: Int = 2): String {
+    val text = String.format(Locale.getDefault(), "%.${decimals}f", value)
+    val separator = java.text.DecimalFormatSymbols.getInstance(Locale.getDefault()).decimalSeparator
+    return if (separator in text) text.trimEnd('0').trimEnd(separator) else text
+}
+
+/** "40 min · 6.5 km", "40 min", or "? min · 5 km" when the time is missing. */
+@Composable
+fun cardioLabel(durationMin: Double?, distanceKm: Double?): String {
+    val time = durationMin?.let { stringResource(R.string.cardio_minutes, formatNumber(it, 1)) } ?: stringResource(R.string.cardio_no_minutes)
+    val distance = distanceKm?.let { stringResource(R.string.cardio_km, formatNumber(it)) }
+    return if (distance != null) "$time · $distance" else time
+}
 
 /** "80 kg × 5", "Bodyweight × 10" or "? kg × 5" when a weighted set has no weight yet. */
 @Composable
@@ -131,6 +147,7 @@ fun setLabel(weightKg: Double, reps: Int, bodyweight: Boolean): String = when {
 @Composable
 fun setsSummary(sets: List<ParsedSet>, bodyweight: Boolean): String {
     if (sets.isEmpty()) return ""
+    if (sets[0].isCardio) return cardioLabel(sets[0].durationMin, sets[0].distanceKm)
     val sameWeight = sets.all { it.weightKg == sets[0].weightKg }
     return if (sameWeight) {
         setLabel(sets[0].weightKg, sets[0].reps, bodyweight) + sets.drop(1).joinToString("") { ", ${it.reps}" }

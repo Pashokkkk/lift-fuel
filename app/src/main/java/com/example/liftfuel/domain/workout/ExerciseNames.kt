@@ -88,6 +88,21 @@ object ExerciseNames {
         "Ab wheel rollout" to n("Ролик для преса", "ролик", "колес", "ab wheel", "rollout"),
         // Full body
         "Kettlebell swing" to n("Махи гирею", "мах гир", "гир", "swing", "kettlebell"),
+        // Cardio
+        "Running" to n(
+            "Біг", "біг", "пробіж", "побіг", "бігов доріжк", "доріжк", "run", "ran", "jog", "treadmill",
+        ),
+        "Walking" to n(
+            "Ходьба", "ходьб", "ходил", "пройш", "прогулян", "крокув", "ходьб доріжк", "walk", "walk treadmill", "hike",
+        ),
+        "Stationary bike" to n(
+            "Велотренажер", "вело", "велик", "крутил педал", "bike", "cycling", "cycle", "biking", "spin",
+        ),
+        "Elliptical" to n("Еліпсоїд", "еліпс", "орбітрек", "elliptical", "eliptical", "cross trainer"),
+        "Rowing machine" to n("Гребний тренажер", "гребн", "гребл", "веслув", "rowing", "rower", "erg"),
+        "Stair climber" to n("Степер", "степер", "сходинк", "сходах", "сходам", "тренаж сход", "stair", "stepper", "stairmaster"),
+        "Jump rope" to n("Скакалка", "скакалк", "jump rope", "skipping", "rope jump"),
+        "Swimming" to n("Плавання", "плаван", "плава", "басейн", "swim"),
     )
 
     /** Ukrainian name of a built-in exercise, or null for custom ones. */

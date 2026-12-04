@@ -64,6 +64,34 @@ class LogWorkoutStateTest {
         assertEquals(WorkoutKind.UPPER, workoutKindOf(listOf(MuscleGroup.CHEST, MuscleGroup.BACK)))
         assertEquals(WorkoutKind.FULL_BODY, workoutKindOf(listOf(MuscleGroup.QUADS, MuscleGroup.CHEST)))
         assertEquals(WorkoutKind.FULL_BODY, workoutKindOf(emptyList()))
+        // Cardio alone is "Cardio"; after lifting it doesn't change the kind.
+        assertEquals(WorkoutKind.CARDIO, workoutKindOf(listOf(MuscleGroup.CARDIO)))
+        assertEquals(WorkoutKind.LEGS, workoutKindOf(listOf(MuscleGroup.QUADS, MuscleGroup.CARDIO)))
         assertEquals(WorkoutKind.PULL, state(listOf(DraftEntry(1, "", pullUp, emptyList()))).kind)
+    }
+
+    private val running = TestCatalog.exercises.first { it.name == "Running" }
+
+    @Test
+    fun cardioNeedsTheTimeAndIsNotCountedAsSets() {
+        val run = DraftEntry(3, "біг", running, listOf(ParsedSet.cardio(30.0, 5.0)))
+        val squats = DraftEntry(1, "присід", squat, listOf(ParsedSet(80.0, 5), ParsedSet(80.0, 5)))
+        val both = state(listOf(squats, run))
+        assertTrue(both.canSave)
+        assertEquals(2, both.setCount)
+        assertEquals(1, both.cardioCount)
+        assertEquals(WorkoutKind.LEGS, both.kind)
+
+        val distanceOnly = run.copy(sets = listOf(ParsedSet.cardio(null, 5.0)))
+        assertTrue(distanceOnly.needsTime)
+        assertFalse(distanceOnly.needsWeight)
+        assertFalse(state(listOf(distanceOnly)).canSave)
+        assertFalse(state(listOf(run.copy(sets = emptyList()))).canSave)
+        assertEquals(WorkoutKind.CARDIO, state(listOf(run)).kind)
+
+        // Unknown activity with minutes is a cardio card waiting for an exercise.
+        val unknown = DraftEntry(4, "йога", null, listOf(ParsedSet.cardio(30.0, null)))
+        assertTrue(unknown.isCardio)
+        assertFalse(unknown.isReady)
     }
 }

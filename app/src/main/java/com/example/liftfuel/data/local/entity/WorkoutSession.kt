@@ -39,7 +39,8 @@ data class WorkoutSession(
 )
 
 /**
- * A logged set (weight × reps). Exercises that already have sets cannot be deleted
+ * A logged set (weight × reps), or for cardio one bout of [durationMin] minutes and maybe [distanceKm]
+ * (weight and reps are 0 then). Exercises that already have sets cannot be deleted
  * (RESTRICT), so training history is never lost by accident.
  */
 @Entity(
@@ -72,7 +73,14 @@ data class WorkoutSet(
     val targetReps: Int? = null,
     val isWarmup: Boolean = false,
     val completedAt: Instant,
+    /** Cardio only: how long it lasted. Added in database version 4. */
+    val durationMin: Double? = null,
+    /** Cardio only: distance covered, when the user gave it. */
+    val distanceKm: Double? = null,
 )
+
+val WorkoutSet.isCardio: Boolean
+    get() = durationMin != null || distanceKm != null
 
 /** Epley estimate of the one-rep max, used for strength charts and personal records. */
 val WorkoutSet.estimatedOneRepMaxKg: Double

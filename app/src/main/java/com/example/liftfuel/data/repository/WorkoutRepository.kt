@@ -14,7 +14,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 
-/** The sets of one exercise to save. */
+/** The sets of one exercise to save (for cardio: one bout with minutes and maybe km). */
 data class LoggedExercise(val exerciseId: Long, val sets: List<ParsedSet>)
 
 /** A user's workout sessions, sets and the history needed for personal records. */
@@ -87,6 +87,8 @@ class WorkoutRepository(
                     weightKg = set.weightKg,
                     reps = set.reps,
                     completedAt = start.plusMillis(index++),
+                    durationMin = set.durationMin,
+                    distanceKm = set.distanceKm,
                 )
             }
         }
@@ -101,6 +103,9 @@ class WorkoutRepository(
 
     suspend fun updateSet(userId: Long, setId: Long, weightKg: Double, reps: Int) =
         dao.updateSetValues(userId, setId, weightKg, reps)
+
+    suspend fun updateCardio(userId: Long, setId: Long, durationMin: Double, distanceKm: Double?) =
+        dao.updateCardioValues(userId, setId, durationMin, distanceKm)
 
     /** Deletes a set; the workout goes too when it was its last set. */
     suspend fun deleteSet(userId: Long, setId: Long) = dao.deleteSetAndEmptySession(userId, setId)

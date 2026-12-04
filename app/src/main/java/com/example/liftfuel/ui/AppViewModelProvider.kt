@@ -58,7 +58,7 @@ object AppViewModelProvider {
         }
         initializer {
             val c = liftFuelApp().container
-            WorkoutsViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock)
+            WorkoutsViewModel(c.sessionRepository, c.workoutRepository, c.recommendationRepository, c.clock, c.profileRepository)
         }
         initializer {
             val c = liftFuelApp().container
@@ -66,7 +66,7 @@ object AppViewModelProvider {
         }
         initializer {
             val c = liftFuelApp().container
-            StatsViewModel(c.sessionRepository, c.diaryRepository, c.profileRepository, c.clock)
+            StatsViewModel(c.sessionRepository, c.diaryRepository, c.profileRepository, c.clock, c.workoutRepository)
         }
         initializer {
             val c = liftFuelApp().container

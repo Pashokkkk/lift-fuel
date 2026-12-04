@@ -1,6 +1,9 @@
 package com.example.liftfuel.data.seed
 
 import com.example.liftfuel.data.local.entity.Equipment
+import com.example.liftfuel.data.local.entity.isCardio
+import com.example.liftfuel.domain.workout.CardioActivities
+import com.example.liftfuel.domain.workout.ExerciseNames
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -19,11 +22,24 @@ class CatalogSeedTest {
     @Test
     fun onlyBodyweightExercisesHaveNoWeightIncrement() {
         exercises.forEach { exercise ->
-            val bodyweight = exercise.equipment == Equipment.BODYWEIGHT
-            assertEquals(exercise.name, bodyweight, exercise.weightIncrementKg == 0.0)
+            val noWeight = exercise.equipment == Equipment.BODYWEIGHT || exercise.isCardio
+            assertEquals(exercise.name, noWeight, exercise.weightIncrementKg == 0.0)
             assertFalse(exercise.name, exercise.primaryMuscle in exercise.secondaryMuscles)
             assertFalse(exercise.instructions.isNullOrBlank())
         }
+    }
+
+    @Test
+    fun everyCardioExerciseHasAMetAndUkrainianName() {
+        val cardio = exercises.filter { it.isCardio }
+        assertEquals(8, cardio.size)
+        cardio.forEach { exercise ->
+            assertTrue(exercise.name, exercise.name in CardioActivities.builtIn)
+            assertTrue(exercise.name, ExerciseNames.ukrainian(exercise.name) != null)
+        }
+        assertEquals(cardio.map { it.name }.toSet(), CardioActivities.builtIn.keys)
+        // Every built-in exercise has a Ukrainian name.
+        exercises.forEach { assertTrue(it.name, ExerciseNames.ukrainian(it.name) != null) }
     }
 
     @Test

@@ -2,6 +2,7 @@ package com.example.liftfuel.ui.workouts
 
 import com.example.liftfuel.data.local.entity.Exercise
 import com.example.liftfuel.data.local.entity.isBodyweight
+import com.example.liftfuel.data.local.entity.isCardio
 import com.example.liftfuel.data.local.model.SetHistoryPoint
 import com.example.liftfuel.domain.workout.ParsedSet
 import com.example.liftfuel.domain.workout.WorkoutKind
@@ -22,9 +23,13 @@ data class DraftEntry(
     val exercise: Exercise?,
     val sets: List<ParsedSet>,
 ) {
+    /** Cardio is one bout of minutes (and maybe km) instead of sets. */
+    val isCardio: Boolean get() = exercise?.isCardio ?: sets.any { it.isCardio }
     /** A weighted exercise with a set at 0 kg: the weight wasn't said. */
-    val needsWeight: Boolean get() = exercise?.isBodyweight != true && sets.any { it.weightKg <= 0.0 }
-    val isReady: Boolean get() = exercise != null && sets.isNotEmpty() && !needsWeight
+    val needsWeight: Boolean get() = !isCardio && exercise?.isBodyweight != true && sets.any { it.weightKg <= 0.0 }
+    /** Cardio without the time (e.g. only "5 км"): calories need the minutes. */
+    val needsTime: Boolean get() = isCardio && sets.none { (it.durationMin ?: 0.0) > 0.0 }
+    val isReady: Boolean get() = exercise != null && sets.isNotEmpty() && !needsWeight && !needsTime
 }
 
 data class DraftEntryUi(
@@ -55,7 +60,9 @@ data class LogWorkoutUiState(
     /** A Gemini key is set, so Recognise asks the AI first. */
     val aiAvailable: Boolean = false,
 ) {
-    val setCount: Int get() = entries.sumOf { it.entry.sets.size }
+    /** Strength sets only; cardio counts as [cardioCount] exercises. */
+    val setCount: Int get() = entries.filterNot { it.entry.isCardio }.sumOf { it.entry.sets.size }
+    val cardioCount: Int get() = entries.count { it.entry.isCardio }
     val canSave: Boolean get() = !isSaving && entries.isNotEmpty() && entries.all { it.entry.isReady }
 }
 

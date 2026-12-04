@@ -28,3 +28,7 @@ data class Exercise(
 
 val Exercise.isBodyweight: Boolean
     get() = equipment == Equipment.BODYWEIGHT
+
+/** Cardio is logged as minutes (and optionally kilometres), not weight × reps. */
+val Exercise.isCardio: Boolean
+    get() = primaryMuscle == MuscleGroup.CARDIO

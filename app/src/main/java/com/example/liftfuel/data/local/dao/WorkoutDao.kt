@@ -140,6 +140,15 @@ abstract class WorkoutDao {
     )
     abstract suspend fun updateSetValues(userId: Long, setId: Long, weightKg: Double, reps: Int)
 
+    /** Edits a cardio bout; does nothing if the set belongs to another user. */
+    @Query(
+        """
+        UPDATE workout_sets SET durationMin = :durationMin, distanceKm = :distanceKm
+        WHERE id = :setId AND sessionId IN (SELECT id FROM workout_sessions WHERE userId = :userId)
+        """,
+    )
+    abstract suspend fun updateCardioValues(userId: Long, setId: Long, durationMin: Double, distanceKm: Double?)
+
     @Query(
         """
         SELECT sessionId FROM workout_sets

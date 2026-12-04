@@ -171,4 +171,75 @@ class WorkoutTextParserTest {
         assertEquals(sets(0 to 10, 0 to 10, 0 to 10), single("pull-ups 3 sets by 10 reps").sets)
         assertEquals(sets(80 to 5, 80 to 5, 80 to 4), single("присід 80 на 5, 5, 4").sets)
     }
+
+    // ---- Cardio
+
+    private fun cardio(text: String): Pair<String?, ParsedSet?> {
+        val entry = single(text)
+        return entry.exercise?.name to entry.sets.singleOrNull()
+    }
+
+    @Test
+    fun cardioExercisesAreFoundByUsualWords() {
+        assertEquals("Running", exerciseOf("running"))
+        assertEquals("Running", exerciseOf("пробіжка"))
+        assertEquals("Running", exerciseOf("бігова доріжка"))
+        assertEquals("Walking", exerciseOf("ходьба на доріжці"))
+        assertEquals("Walking", exerciseOf("walk on the treadmill"))
+        assertEquals("Stationary bike", exerciseOf("велотренажер"))
+        assertEquals("Rowing machine", exerciseOf("rowing"))
+        assertEquals("Elliptical", exerciseOf("орбітрек"))
+        assertEquals("Jump rope", exerciseOf("скакалка"))
+        // Strength exercises with similar words stay strength.
+        assertEquals("Walking lunge", exerciseOf("walking lunges"))
+        assertEquals("Walking lunge", exerciseOf("випади в ходьбі"))
+        assertEquals("Barbell row", exerciseOf("barbell row"))
+        assertNull(exerciseOf("сходив"))
+    }
+
+    @Test
+    fun cardioTimeAndDistance() {
+        assertEquals("Running" to ParsedSet.cardio(40.0, null), cardio("40 minutes running"))
+        assertEquals("Running" to ParsedSet.cardio(30.0, 5.0), cardio("біг 5 км за 30 хв"))
+        assertEquals("Running" to ParsedSet.cardio(30.0, null), cardio("Пробіжка 30 хвилин"))
+        assertEquals("Running" to ParsedSet.cardio(28.5, 5.0), cardio("ran 5k in 28:30"))
+        assertEquals("Running" to ParsedSet.cardio(25.0, null), cardio("treadmill 25 min"))
+        assertEquals("Stationary bike" to ParsedSet.cardio(20.0, null), cardio("велотренажер 20"))
+        assertEquals("Rowing machine" to ParsedSet.cardio(9.5, 2.0), cardio("гребний тренажер 2000 м 9:30"))
+        assertEquals("Walking" to ParsedSet.cardio(60.0, null), cardio("ходьба 1 година"))
+        assertEquals("Walking" to ParsedSet.cardio(90.0, 7.5), cardio("ходьба 1,5 год 7,5 км"))
+        assertEquals("Walking" to ParsedSet.cardio(30.0, null), cardio("walk half an hour"))
+        assertEquals("Walking" to ParsedSet.cardio(45.0, null), cardio("ходьба на доріжці 45 хв"))
+        assertEquals("Jump rope" to ParsedSet.cardio(15.0, null), cardio("скакалка 3x5 хв"))
+        assertEquals("Running" to ParsedSet.cardio(65.0, 12.0), cardio("run 12 km 1:05:00"))
+        assertEquals("Running" to ParsedSet.cardio(30.0, 4.83), cardio("run 3 miles 30 min"))
+        assertEquals("Stationary bike" to ParsedSet.cardio(40.0, null), cardio("крутив велик 40 хв"))
+        assertEquals("Elliptical" to ParsedSet.cardio(25.0, null), cardio("eliptical 25 min"))
+        // A note after the numbers is not another exercise.
+        assertEquals("Walking" to ParsedSet.cardio(30.0, null), cardio("treadmill walk 30 min incline"))
+        // Distance only: the card asks for the time.
+        assertEquals("Swimming" to ParsedSet.cardio(null, 1.0), cardio("плавання 1000 м"))
+        // No numbers at all: no bout yet.
+        assertTrue(single("біг").sets.isEmpty())
+    }
+
+    @Test
+    fun cardioNextToStrengthAndUnknownActivities() {
+        val two = parser.parse("Присід 80 на 5, 5, 5\nбіг 20 хв")
+        assertEquals(listOf("Back squat", "Running"), two.map { it.exercise?.name })
+        assertEquals(sets(80 to 5, 80 to 5, 80 to 5), two[0].sets)
+        assertEquals(listOf(ParsedSet.cardio(20.0, null)), two[1].sets)
+
+        val spoken = parser.parse("жим лежачи 60 на 8 потім біг 20 хвилин")
+        assertEquals(listOf("Barbell bench press", "Running"), spoken.map { it.exercise?.name })
+        assertEquals(sets(60 to 8), spoken[0].sets)
+
+        // Minutes next to a strength exercise are not a set.
+        assertEquals(sets(80 to 5), single("присід 80 на 5 за 3 хв").sets)
+
+        // Unknown activity with minutes: a cardio card where the user picks the exercise.
+        val yoga = single("йога 30 хв")
+        assertNull(yoga.exercise)
+        assertEquals(listOf(ParsedSet.cardio(30.0, null)), yoga.sets)
+    }
 }

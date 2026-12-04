@@ -62,6 +62,8 @@ enum class MuscleGroup {
     CALVES,
     CORE,
     FULL_BODY,
+    /** Running, cycling, rowing…: logged as time and distance instead of weight × reps. */
+    CARDIO,
 }
 
 enum class Equipment { BARBELL, DUMBBELL, MACHINE, CABLE, BODYWEIGHT, KETTLEBELL }
